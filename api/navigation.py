@@ -117,3 +117,4 @@ plt.axis('equal')
 plt.tight_layout() # Adjust layout to prevent labels overlapping
 # Use os.path.join for platform-independent file path for saving the image
 plt.savefig(os.path.join(".", "campus_navigation_graph_named_only.png"))
+
