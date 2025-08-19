@@ -25,7 +25,7 @@ def main():
     G, coords = create_graph()
 
     start = "Entry Gate 1"
-    end = "PU College"
+    end = "Devadan Hall"
 
     if start not in G or end not in G:
         print("Start or end node not found in graph.")
