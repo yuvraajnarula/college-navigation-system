@@ -106,7 +106,7 @@ def create_graph():
             G.add_edge(name, closest_node, weight=round(min_dist, 2))
             print(f"Snapped {name} to {closest_node} (distance {min_dist:.2f} m)")
         else:
-            print(f"⚠ {name} is too far from any path (min {min_dist:.2f} m), not snapped.")
+            print(f"{name} is too far from any path (min {min_dist:.2f} m), not snapped.")
 
     # === Step 5: Save visualization ===
     pos = nx.get_node_attributes(G, 'pos')
