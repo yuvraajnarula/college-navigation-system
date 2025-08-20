@@ -24,8 +24,8 @@ def clean_path(path):
 def main():
     G, coords = create_graph()
 
-    start = "Entry Gate 1"
-    end = "Devadan Hall"
+    start = "Devadan Hall"
+    end = "Juice World"
 
     if start not in G or end not in G:
         print("Start or end node not found in graph.")
