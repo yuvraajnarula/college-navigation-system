@@ -1,25 +1,70 @@
 import matplotlib.pyplot as plt
 import networkx as nx
+import re
 
-def visualize_path(graph, path):
-    pos = nx.get_node_attributes(graph, "pos")
+def visualize_path(G, path=None, title="Campus Navigation Map"):
+    """
+    Visualize the full graph and optionally highlight a path.
+    Does NOT save anything.
+    """
 
-    plt.figure(figsize=(8, 6))
+    pos = nx.get_node_attributes(G, "pos")
 
-    # Draw base graph
-    nx.draw_networkx_edges(graph, pos, alpha=0.3)
-    nx.draw_networkx_nodes(graph, pos, node_size=50, node_color="lightgray")
+    plt.figure(figsize=(20, 15))
 
-    # Highlight path edges
-    path_edges = list(zip(path, path[1:]))
-    nx.draw_networkx_edges(graph, pos, edgelist=path_edges, edge_color="red", width=2)
+    # ---- Draw all edges ----
+    nx.draw_networkx_edges(
+        G, pos,
+        edge_color="#888",
+        width=1.2,
+        alpha=0.6
+    )
 
-    # Highlight path nodes
-    nx.draw_networkx_nodes(graph, pos, nodelist=path, node_color="blue", node_size=100)
+    # ---- Draw all nodes ----
+    nx.draw_networkx_nodes(
+        G,
+        pos,
+        node_size=45,
+        node_color="#4aa4ff",
+        alpha=0.8
+    )
 
-    # Label only important/named nodes (skip raw coords)
-    labels = {node: node for node in path if not node.replace(".", "").replace(",", "").replace("-", "").isdigit()}
-    nx.draw_networkx_labels(graph, pos, labels, font_size=8, font_color="black")
+    # ---- Label only named nodes ----
+    display_labels = {
+        n: n for n in G.nodes()
+        if not re.match(r'^-?\d+\.\d+,-?\d+\.\d+$', n)
+    }
 
-    plt.axis("off")
+    nx.draw_networkx_labels(
+        G,
+        pos,
+        labels=display_labels,
+        font_size=8,
+        font_weight="bold"
+    )
+
+    # ---- Highlight path ----
+    if path:
+        path_edges = list(zip(path, path[1:]))
+
+        nx.draw_networkx_edges(
+            G, pos,
+            edgelist=path_edges,
+            width=3,
+            edge_color="red"
+        )
+
+        nx.draw_networkx_nodes(
+            G,
+            pos,
+            nodelist=path,
+            node_color="yellow",
+            node_size=150,
+            edgecolors="black"
+        )
+
+    plt.title(title, fontsize=20)
+    plt.grid(True)
+    plt.axis("equal")
+    plt.tight_layout()
     plt.show()

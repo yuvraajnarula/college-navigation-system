@@ -1,18 +1,21 @@
-from graph import create_graph
-from path import get_path
-from visualize import visualize_path
+from datetime import datetime
+from app.api.path import create_graph_with_access_control, find_accessible_path, UserRole
+from app.api.visualize import visualize_path
 import re
+import matplotlib.pyplot as plt
+import networkx as nx
+
 
 def clean_path(path):
-    """Keep only named nodes, drop raw coordinate nodes."""
+    """Remove coordinate-only nodes from the displayed path."""
     cleaned = []
     coord_pattern = re.compile(r'^-?\d+\.\d+,-?\d+\.\d+$')
 
     for node in path:
-        if not coord_pattern.match(node):  # keep if not a pure coordinate
+        if not coord_pattern.match(node):
             cleaned.append(node)
 
-    # Always keep start and end
+    # Always keep start/end nodes 
     if path:
         if cleaned[0] != path[0]:
             cleaned.insert(0, path[0])
@@ -21,30 +24,70 @@ def clean_path(path):
 
     return cleaned
 
+
+def save_graph_image(G, filename="full_graph.png"):
+    """Save the entire graph layout without any highlighted path."""
+    plt.figure(figsize=(20, 15))
+
+    pos = {n: G.nodes[n]["pos"] for n in G.nodes()}
+
+    # Draw nodes
+    nx = __import__("networkx")
+    nx.draw_networkx_nodes(G, pos, node_size=40, node_color="skyblue")
+    nx.draw_networkx_edges(G, pos, width=1, alpha=0.5)
+    
+    # Only label named nodes
+    labels = {n: n for n in G.nodes() if not re.match(r'^-?\d+\.\d+,-?\d+\.\d+$', n)}
+    nx.draw_networkx_labels(G, pos, labels, font_size=7)
+
+    plt.title("Full Campus Graph", fontsize=18)
+    plt.axis("off")
+    plt.tight_layout()
+    plt.savefig(filename, dpi=300)
+    plt.close()
+    print(f"Saved full graph image → {filename}")
+
+
 def main():
-    G, coords = create_graph()
+    print("\nBuilding graph...")
+    G, coords, access_controller = create_graph_with_access_control()
 
-    start = "Devadan Hall"
-    end = "Juice World"
+    # --------------------------
+    #  CHANGE START / END HERE
+    # --------------------------
+    start = "Entry Gate 1 "
+    end = "Back Ground"
+    user_role = UserRole.STUDENT
+    # --------------------------
 
-    if start not in G or end not in G:
-        print("Start or end node not found in graph.")
-        print("Available named nodes:", sorted(
-            [n for n in G.nodes() if not ("," in n and n.replace(".", "").replace("-", "").replace(",", "").isdigit())]
-        ))
+    print(f"\nFinding path from {start} → {end} as {user_role.value}...")
+
+    # Save base graph BEFORE path
+    save_graph_image(G, "full_graph.png")
+
+    path, msg = find_accessible_path(
+        G, access_controller,
+        start=start,
+        end=end,
+        user_role=user_role,
+        current_time=datetime.now()
+    )
+
+    print(msg)
+
+    if not path:
+        print("No path found.")
         return
 
-    path = get_path(G, start, end)
+    print("\nRaw Path:", " -> ".join(path))
+    cleaned = clean_path(path)
+    print("Clean Path:", " -> ".join(cleaned))
 
-    if path:
-        cleaned = clean_path(path)
-        print("Raw path:", " -> ".join(path))
-        print("Clean path:", " -> ".join(cleaned))
+    # Visualize & save the highlighted path
+    out_file = f"path_{start.replace(' ', '_')}_to_{end.replace(' ', '_')}.png"
+    visualize_path(G, path, title=f"{start} → {end}")
+    print(f"Saved path graph image → {out_file}")
 
-        # Show visualization of the path
-        visualize_path(G, path)
-    else:
-        print(f"No path found between {start} and {end}")
 
 if __name__ == "__main__":
     main()

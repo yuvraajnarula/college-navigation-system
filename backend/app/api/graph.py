@@ -8,11 +8,39 @@ from datetime import datetime, time
 from enum import Enum
 from typing import Dict, List, Tuple, Optional, Set
 
+# =========================
+#  Back-region definition
+# =========================
+
+BACK_REGION = {
+    # Pure back-only nodes behind Devadan
+    "Waypoint 34",
+    "Waypoint 36",
+    "Waypoint 39",
+    "Waypoint 40",
+    "Waypoint 41",
+    "Waypoint 42",
+
+    # Back-only nodes behind Juice World (NOT the main road)
+    "Waypoint 33",
+    "Waypoint 38",
+
+    # Actual back-area destination
+    "Back Ground",
+}
+
+
+
+# =========================
+#  Access Control
+# =========================
+
 class AccessLevel(Enum):
     PUBLIC = "public"
     RESTRICTED = "restricted"
     TIME_BASED = "time_based"
     STAFF_ONLY = "staff_only"
+
 
 class UserRole(Enum):
     VISITOR = "visitor"
@@ -21,6 +49,7 @@ class UserRole(Enum):
     FACULTY = "faculty"
     ADMIN = "admin"
     HOSTELLER = 'hosteller'
+
 
 class AccessController:
     def __init__(self):
@@ -43,16 +72,19 @@ class AccessController:
             },
             "Devadan Hall": {
                 "access_level": AccessLevel.RESTRICTED,
-                "allowed_roles": [UserRole.STAFF,UserRole.HOSTELLER, UserRole.FACULTY, UserRole.ADMIN],
+                "allowed_roles": [UserRole.STAFF, UserRole.HOSTELLER, UserRole.FACULTY, UserRole.ADMIN],
                 "description": "Event venue - requires authorization"
             },
             "Saint Kuriakose Elias Chapel": {
                 "access_level": AccessLevel.TIME_BASED,
-                "allowed_roles": [UserRole.VISITOR, UserRole.STUDENT, UserRole.STAFF, UserRole.FACULTY, UserRole.ADMIN],
+                "allowed_roles": [
+                    UserRole.VISITOR, UserRole.STUDENT,
+                    UserRole.STAFF, UserRole.FACULTY, UserRole.ADMIN
+                ],
                 "time_restrictions": {"start": time(6, 0), "end": time(20, 0)},
                 "description": "Open during prayer hours (6 AM - 8 PM)"
             },
-            
+
             # Infrastructure - Restricted
             "Car Parking": {
                 "access_level": AccessLevel.RESTRICTED,
@@ -66,7 +98,10 @@ class AccessController:
             },
             "Ev Charging Points 2 Wheelers": {
                 "access_level": AccessLevel.RESTRICTED,
-                "allowed_roles": [UserRole.STUDENT, UserRole.STAFF, UserRole.FACULTY, UserRole.ADMIN],
+                "allowed_roles": [
+                    UserRole.STUDENT, UserRole.STAFF,
+                    UserRole.FACULTY, UserRole.ADMIN
+                ],
                 "description": "Requires student/staff ID"
             },
             "Back Ground": {
@@ -74,41 +109,59 @@ class AccessController:
                 "allowed_roles": [UserRole.STAFF, UserRole.ADMIN],
                 "description": "Maintenance area"
             },
-            
+
             # Academic Buildings - Time-based
             "Block 1": {
                 "access_level": AccessLevel.TIME_BASED,
-                "allowed_roles": [UserRole.STUDENT, UserRole.STAFF, UserRole.FACULTY, UserRole.ADMIN],
+                "allowed_roles": [
+                    UserRole.STUDENT, UserRole.STAFF,
+                    UserRole.FACULTY, UserRole.ADMIN
+                ],
                 "time_restrictions": {"start": time(7, 0), "end": time(22, 0)},
                 "description": "Open during academic hours (7 AM - 10 PM)"
             },
             "Block 2": {
                 "access_level": AccessLevel.TIME_BASED,
-                "allowed_roles": [UserRole.STUDENT, UserRole.STAFF, UserRole.FACULTY, UserRole.ADMIN],
+                "allowed_roles": [
+                    UserRole.STUDENT, UserRole.STAFF,
+                    UserRole.FACULTY, UserRole.ADMIN
+                ],
                 "time_restrictions": {"start": time(7, 0), "end": time(22, 0)},
                 "description": "Open during academic hours (7 AM - 10 PM)"
             },
             "Block 3": {
                 "access_level": AccessLevel.TIME_BASED,
-                "allowed_roles": [UserRole.STUDENT, UserRole.STAFF, UserRole.FACULTY, UserRole.ADMIN],
+                "allowed_roles": [
+                    UserRole.STUDENT, UserRole.STAFF,
+                    UserRole.FACULTY, UserRole.ADMIN
+                ],
                 "time_restrictions": {"start": time(7, 0), "end": time(22, 0)},
                 "description": "Open during academic hours (7 AM - 10 PM)"
             },
             "Block 4": {
                 "access_level": AccessLevel.TIME_BASED,
-                "allowed_roles": [UserRole.STUDENT, UserRole.STAFF, UserRole.FACULTY, UserRole.ADMIN],
+                "allowed_roles": [
+                    UserRole.STUDENT, UserRole.STAFF,
+                    UserRole.FACULTY, UserRole.ADMIN
+                ],
                 "time_restrictions": {"start": time(7, 0), "end": time(22, 0)},
                 "description": "Open during academic hours (7 AM - 10 PM)"
             },
             "Block 5": {
                 "access_level": AccessLevel.TIME_BASED,
-                "allowed_roles": [UserRole.STUDENT, UserRole.STAFF, UserRole.FACULTY, UserRole.ADMIN],
+                "allowed_roles": [
+                    UserRole.STUDENT, UserRole.STAFF,
+                    UserRole.FACULTY, UserRole.ADMIN
+                ],
                 "time_restrictions": {"start": time(7, 0), "end": time(22, 0)},
                 "description": "Open during academic hours (7 AM - 10 PM)"
             },
             "Block 6": {
                 "access_level": AccessLevel.TIME_BASED,
-                "allowed_roles": [UserRole.STUDENT, UserRole.STAFF, UserRole.FACULTY, UserRole.ADMIN],
+                "allowed_roles": [
+                    UserRole.STUDENT, UserRole.STAFF,
+                    UserRole.FACULTY, UserRole.ADMIN
+                ],
                 "time_restrictions": {"start": time(7, 0), "end": time(22, 0)},
                 "description": "Open during academic hours (7 AM - 10 PM)"
             },
@@ -119,51 +172,64 @@ class AccessController:
                 "description": "Open during college hours (8 AM - 5 PM)"
             }
         }
-    
-    def check_access(self, location: str, user_role: UserRole, current_time: datetime = None) -> Tuple[bool, str]:
+
+    def check_access(
+        self,
+        location: str,
+        user_role: UserRole,
+        current_time: datetime = None
+    ) -> Tuple[bool, str]:
         """
         Check if a user has access to a location
         Returns (has_access, reason)
         """
         if current_time is None:
             current_time = datetime.now()
-        
+
         if location not in self.access_rules:
             return True, "Public access"
-        
+
         rule = self.access_rules[location]
         access_level = rule["access_level"]
         allowed_roles = rule["allowed_roles"]
-        
+
         if user_role not in allowed_roles:
             return False, f"Access denied: {rule['description']}"
-        
+
         if access_level == AccessLevel.TIME_BASED and "time_restrictions" in rule:
             current_time_only = current_time.time()
             start_time = rule["time_restrictions"]["start"]
             end_time = rule["time_restrictions"]["end"]
-            
+
             if not (start_time <= current_time_only <= end_time):
                 return False, f"Access denied: {rule['description']}"
-        
+
         return True, "Access granted"
-    
-    def get_accessible_nodes(self, user_role: UserRole, current_time: datetime = None) -> Set[str]:
+
+    def get_accessible_nodes(
+        self,
+        user_role: UserRole,
+        current_time: datetime = None
+    ) -> Set[str]:
         """Get all nodes that are accessible to a user"""
         accessible = set()
-        
-        # Check all nodes in access rules
+
         for location in self.access_rules:
             has_access, _ = self.check_access(location, user_role, current_time)
             if has_access:
                 accessible.add(location)
-        
+
         return accessible
 
+
+# =========================
+#  Graph creation
+# =========================
+
 def create_graph_with_access_control():
-    csv_path = os.path.join("..", "Main_Map_csv.csv") 
-    coord_tolerance = 0.00005 
-    snap_threshold = 15       
+    csv_path = os.path.join("..", "Main_Map_csv.csv")
+    coord_tolerance = 0.00005
+    snap_threshold = 15
 
     def haversine(coord1, coord2):
         lon1, lat1 = coord1
@@ -175,9 +241,9 @@ def create_graph_with_access_control():
         c = 2 * asin(sqrt(a))
         return R * c
 
-    # === Step 1: Load CSV and extract Named Nodes ===
     df = pd.read_csv(csv_path)
 
+    # === Step 1: Load CSV and extract Named Nodes ===
     named_nodes = {}  # (lon, lat) -> name
     point_df = df[df['WKT'].str.startswith('POINT', na=False)]
 
@@ -186,7 +252,7 @@ def create_graph_with_access_control():
     for _, row in point_df.iterrows():
         wkt_point = str(row['WKT']).strip()
 
-        # normalize: remove NBSP, multiple spaces, NaNs
+        # normalize
         raw_name = str(row.get('name', '')).replace("\xa0", " ").strip()
         raw_name = re.sub(r'\s+', ' ', raw_name)  # collapse multiple spaces
         if raw_name.lower() in ["", "nan", "none"]:
@@ -196,16 +262,18 @@ def create_graph_with_access_control():
 
         m = re.search(r'POINT\s*\((\S+)\s+(\S+)\)', wkt_point)
         if m:
-            lon = round(float(m.group(1)), 8)
-            lat = round(float(m.group(2)), 8)
-            node_id = name if name else f"{lon:.8f},{lat:.8f}"
+            lon = round(float(m.group(1)), 7)
+            lat = round(float(m.group(2)), 7)
+            node_id = name if name else f"{lon:.7f},{lat:.7f}"
             named_nodes[(lon, lat)] = node_id
 
             print(f"Found node: {node_id} at ({lon}, {lat})")
 
     # === Step 2: Extract LineStrings and match to Named Nodes ===
-    edges = []
-    node_coords = {name: coord for coord, name in named_nodes.items()}
+    edges: List[Tuple[str, str]] = []
+    node_coords: Dict[str, Tuple[float, float]] = {
+        name: coord for coord, name in named_nodes.items()
+    }
 
     linestring_df = df[df['WKT'].str.startswith('LINESTRING', na=False)]
 
@@ -213,12 +281,15 @@ def create_graph_with_access_control():
         for (n_lon, n_lat), nm in named_nodes_map.items():
             if abs(coord[0] - n_lon) < tolerance and abs(coord[1] - n_lat) < tolerance:
                 return nm, (n_lon, n_lat)
-        return f"{coord[0]:.8f},{coord[1]:.8f}", coord
+        return f"{coord[0]:.7f},{coord[1]:.7f}", coord
 
     for _, row in linestring_df.iterrows():
         coords_str = row['WKT'].replace('LINESTRING (', '').replace(')', '').strip()
         coord_pairs = [p.strip() for p in coords_str.split(',') if p.strip()]
-        coords = [(round(float(p.split()[0]), 8), round(float(p.split()[1]), 8)) for p in coord_pairs]
+        coords = [
+            (round(float(p.split()[0]), 7), round(float(p.split()[1]), 7))
+            for p in coord_pairs
+        ]
 
         for i in range(len(coords) - 1):
             src_id, src_coord = get_node_id(coords[i], named_nodes, coord_tolerance)
@@ -228,19 +299,25 @@ def create_graph_with_access_control():
             node_coords[tgt_id] = tgt_coord
             edges.append((src_id, tgt_id))
 
-    # === Step 3: Build Graph with Access Control ===
+    # === Step 3: Build Graph with Access Control + ZONES ===
     G = nx.Graph()
     access_controller = AccessController()
 
     for name, coord in node_coords.items():
-        # Add access control attributes
         is_restricted = name in access_controller.access_rules
-        access_level = access_controller.access_rules.get(name, {}).get("access_level", AccessLevel.PUBLIC)
-        
-        G.add_node(name, 
-                  pos=coord, 
-                  is_restricted=is_restricted,
-                  access_level=access_level.value if isinstance(access_level, AccessLevel) else access_level)
+        access_level = access_controller.access_rules.get(
+            name, {}
+        ).get("access_level", AccessLevel.PUBLIC)
+
+        zone = "back" if name in BACK_REGION else "main"
+
+        G.add_node(
+            name,
+            pos=coord,
+            is_restricted=is_restricted,
+            access_level=access_level.value if isinstance(access_level, AccessLevel) else access_level,
+            zone=zone
+        )
 
     for u, v in edges:
         if u in node_coords and v in node_coords:
@@ -273,33 +350,47 @@ def create_graph_with_access_control():
 
     return G, node_coords, access_controller
 
-def find_accessible_path(G, access_controller, start, end, user_role, current_time=None):
+
+# =========================
+#  Access-aware shortest path
+# =========================
+
+def find_accessible_path(
+    G: nx.Graph,
+    access_controller: AccessController,
+    start: str,
+    end: str,
+    user_role: UserRole,
+    current_time: datetime = None
+):
     """
-    Find the shortest path considering access restrictions
+    Find the shortest path considering access restrictions.
+    Also respects zone logic implicitly via G structure.
     """
+    import networkx as nx
+
     if current_time is None:
         current_time = datetime.now()
-    
+
     # Check if start and end points are accessible
     start_access, start_reason = access_controller.check_access(start, user_role, current_time)
     end_access, end_reason = access_controller.check_access(end, user_role, current_time)
-    
+
     if not start_access:
         return None, f"Cannot start from {start}: {start_reason}"
-    
+
     if not end_access:
         return None, f"Cannot reach {end}: {end_reason}"
-    
+
     # Create a subgraph with only accessible nodes
     accessible_nodes = []
     for node in G.nodes():
         has_access, _ = access_controller.check_access(node, user_role, current_time)
         if has_access:
             accessible_nodes.append(node)
-    
-    # Create subgraph with accessible nodes
+
     accessible_graph = G.subgraph(accessible_nodes)
-    
+
     try:
         path = nx.shortest_path(accessible_graph, start, end, weight='weight')
         total_distance = nx.shortest_path_length(accessible_graph, start, end, weight='weight')
@@ -307,20 +398,21 @@ def find_accessible_path(G, access_controller, start, end, user_role, current_ti
     except nx.NetworkXNoPath:
         return None, "No accessible path found between the locations"
 
+
+# =========================
+#  Visualization (still here if you want)
+# =========================
+
 def visualize_graph_with_access(G, access_controller, user_role=UserRole.VISITOR, current_time=None):
-    """
-    Visualize the graph with different colors for access levels
-    """
     if current_time is None:
         current_time = datetime.now()
-    
+
     pos = nx.get_node_attributes(G, 'pos')
-    
-    # Separate nodes by access level
+
     public_nodes = []
     restricted_nodes = []
     inaccessible_nodes = []
-    
+
     for node in G.nodes():
         has_access, _ = access_controller.check_access(node, user_role, current_time)
         if has_access:
@@ -330,33 +422,39 @@ def visualize_graph_with_access(G, access_controller, user_role=UserRole.VISITOR
                 public_nodes.append(node)
         else:
             inaccessible_nodes.append(node)
-    
+
     display_labels = {
         n: n for n in G.nodes()
         if not re.match(r'^-?\d+\.\d+,-?\d+\.\d+$', n)
     }
 
     plt.figure(figsize=(20, 15))
-    
+
     if public_nodes:
-        nx.draw_networkx_nodes(G, pos, nodelist=public_nodes, 
-                              node_color='lightgreen', node_size=100, alpha=0.8, label='Public Access')
-    
+        nx.draw_networkx_nodes(
+            G, pos, nodelist=public_nodes,
+            node_color='lightgreen', node_size=100, alpha=0.8, label='Public Access'
+        )
+
     if restricted_nodes:
-        nx.draw_networkx_nodes(G, pos, nodelist=restricted_nodes, 
-                              node_color='orange', node_size=100, alpha=0.8, label='Restricted (Accessible)')
-    
+        nx.draw_networkx_nodes(
+            G, pos, nodelist=restricted_nodes,
+            node_color='orange', node_size=100, alpha=0.8, label='Restricted (Accessible)'
+        )
+
     if inaccessible_nodes:
-        nx.draw_networkx_nodes(G, pos, nodelist=inaccessible_nodes, 
-                              node_color='red', node_size=100, alpha=0.8, label='Inaccessible')
-    
-    # Draw edges
+        nx.draw_networkx_nodes(
+            G, pos, nodelist=inaccessible_nodes,
+            node_color='red', node_size=100, alpha=0.8, label='Inaccessible'
+        )
+
     nx.draw_networkx_edges(G, pos, edge_color='gray', alpha=0.6)
-    
-    # Draw labels
-    nx.draw_networkx_labels(G, pos, labels=display_labels,
-                           font_size=8, font_weight='bold')
-    
+
+    nx.draw_networkx_labels(
+        G, pos, labels=display_labels,
+        font_size=8, font_weight='bold'
+    )
+
     plt.title(f"Campus Navigation Graph - Access View ({user_role.value.title()})", fontsize=18)
     plt.xlabel("Longitude")
     plt.ylabel("Latitude")
@@ -366,32 +464,3 @@ def visualize_graph_with_access(G, access_controller, user_role=UserRole.VISITOR
     plt.tight_layout()
     plt.savefig(f"Campus_Map_Access_{user_role.value}.png", dpi=300, bbox_inches='tight')
     plt.show()
-
-def main():
-    G, node_coords, access_controller = create_graph_with_access_control()
-    
-    print(f"\nGraph created with {G.number_of_nodes()} nodes and {G.number_of_edges()} edges")
-    
-    scenarios = [
-        (UserRole.VISITOR, "Entry Gate 1", "Student Square"),
-        (UserRole.STUDENT, "Entry Gate 1", "Block 1"),
-        (UserRole.STAFF, "Entry Gate 1", "Mba Canteen"),
-        (UserRole.VISITOR, "Entry Gate 1", "Car Parking")  
-    ]
-    
-    for user_role, start, end in scenarios:
-        print(f"\n--- Scenario: {user_role.value.title()} from {start} to {end} ---")
-        path, message = find_accessible_path(G, access_controller, start, end, user_role)
-        
-        if path:
-            print(f"✓ {message}")
-            print(f"Path: {' → '.join(path[:5])}{'...' if len(path) > 5 else ''}")
-        else:
-            print(f"✗ {message}")
-
-    visualize_graph_with_access(G, access_controller, UserRole.STUDENT)
-    
-    return G, access_controller
-
-if __name__ == "__main__":
-    G, access_controller = main()

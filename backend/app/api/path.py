@@ -1,59 +1,291 @@
 from queue import PriorityQueue
 from math import radians, cos, sin, asin, sqrt
+import networkx as nx
+import os
+import re
+import pandas as pd
+from datetime import datetime
 
-def heuristic(graph, node, goal):
-    # Haversine distance as heuristic
-    lon1, lat1 = graph.nodes[node]['pos']
-    lon2, lat2 = graph.nodes[goal]['pos']
 
-    R = 6371000  # meters
+# =========================
+#   Haversine helper
+# =========================
+
+def haversine(coord1, coord2):
+    lon1, lat1 = coord1
+    lon2, lat2 = coord2
+    R = 6371000
     dlon = radians(lon2 - lon1)
     dlat = radians(lat2 - lat1)
     a = sin(dlat/2)**2 + cos(radians(lat1)) * cos(radians(lat2)) * sin(dlon/2)**2
     c = 2 * asin(sqrt(a))
     return R * c
 
-def reconstruct_path(came_from, current):
-    path = [current]
-    while current in came_from:
-        current = came_from[current]
-        path.insert(0, current)  # prepend
+
+# =========================
+#   REGION → BACK AREA
+# =========================
+
+BACK_REGION = {
+    "Back Ground",
+    "Waypoint 27", "Waypoint 28", "Waypoint 29", "Waypoint 30",
+    "Waypoint 33", "Waypoint 34", "Waypoint 36", "Waypoint 37",
+    "Waypoint 38", "Waypoint 39", "Waypoint 40", "Waypoint 41", "Waypoint 42",
+}
+
+
+# =========================
+#  Access Controller
+# =========================
+
+from enum import Enum
+from datetime import datetime, time
+
+
+class AccessLevel(Enum):
+    PUBLIC = "public"
+    RESTRICTED = "restricted"
+    TIME_BASED = "time_based"
+    STAFF_ONLY = "staff_only"
+
+
+class UserRole(Enum):
+    VISITOR = "visitor"
+    STUDENT = "student"
+    STAFF = "staff"
+    FACULTY = "faculty"
+    ADMIN = "admin"
+    HOSTELLER = "hosteller"
+
+
+class AccessController:
+    def __init__(self):
+        self.access_rules = {
+            # Devadan is restricted, but students ARE allowed
+            "Devadan Hall": {
+                "access_level": AccessLevel.RESTRICTED,
+                "allowed_roles": [
+                    UserRole.STUDENT,
+                    UserRole.STAFF,
+                    UserRole.HOSTELLER,
+                    UserRole.ADMIN,
+                    UserRole.FACULTY,
+                ],
+            },
+
+            # Back Ground stays staff-only
+            "Back Ground": {
+                "access_level": AccessLevel.STAFF_ONLY,
+                "allowed_roles": [UserRole.STAFF, UserRole.ADMIN],
+            },
+
+            # add more rules as needed...
+        }
+
+    def check_access(self, location, user_role, current_time=None):
+        if current_time is None:
+            current_time = datetime.now()
+
+        if location not in self.access_rules:
+            return True, "Public"
+
+        rule = self.access_rules[location]
+        if user_role not in rule["allowed_roles"]:
+            return False, "Not allowed"
+
+        return True, "OK"
+
+
+# =========================
+#   Build GRAPH
+# =========================
+
+def create_graph_with_access_control():
+    csv_path = os.path.join("..", "Main_Map_csv.csv")
+    df = pd.read_csv(csv_path)
+
+    coord_tolerance = 0.00005
+    snap_threshold = 15
+    named_nodes = {}
+    node_coords = {}
+    edges = []
+
+    print("Extracting Named Nodes...")
+
+    point_df = df[df["WKT"].str.startswith("POINT", na=False)]
+    for _, row in point_df.iterrows():
+        w = row["WKT"]
+        name_raw = str(row.get("name", "")).replace("\xa0", " ").strip()
+        name = re.sub(r"\s+", " ", name_raw)
+        name = name.title() if name and name.lower() != "nan" else None
+
+        m = re.search(r"POINT \((\S+) (\S+)\)", w)
+        if m:
+            lon = round(float(m.group(1)), 7)
+            lat = round(float(m.group(2)), 7)
+            node_id = name if name else f"{lon},{lat}"
+
+            named_nodes[(lon, lat)] = node_id
+            node_coords[node_id] = (lon, lat)
+            print(f"Found node: {node_id} at ({lon}, {lat})")
+
+    # --- LineStrings ---
+    line_df = df[df["WKT"].str.startswith("LINESTRING", na=False)]
+
+    def get_node_id(coord):
+        lon, lat = coord
+        for (nlon, nlat), nm in named_nodes.items():
+            if abs(lon - nlon) < coord_tolerance and abs(lat - nlat) < coord_tolerance:
+                return nm
+        return f"{lon},{lat}"
+
+    for _, row in line_df.iterrows():
+        coords = row["WKT"].replace("LINESTRING (", "").replace(")", "")
+        pts = []
+        for p in coords.split(","):
+            parts = p.strip().split()
+            lon = round(float(parts[0]), 7)
+            lat = round(float(parts[1]), 7)
+            pts.append((lon, lat))
+
+        for i in range(len(pts) - 1):
+            u = get_node_id(pts[i])
+            v = get_node_id(pts[i + 1])
+            node_coords[u] = pts[i]
+            node_coords[v] = pts[i + 1]
+            edges.append((u, v))
+
+    # --- Build graph ---
+    G = nx.Graph()
+    AC = AccessController()
+
+    for node, coord in node_coords.items():
+        zone = "back" if node in BACK_REGION else "main"
+        is_restricted = node in AC.access_rules
+        access_level = AC.access_rules.get(node, {}).get("access_level", "public")
+
+        G.add_node(
+            node,
+            pos=coord,
+            zone=zone,
+            is_restricted=is_restricted,
+            access_level=str(access_level),
+        )
+
+    for u, v in edges:
+        dist = haversine(node_coords[u], node_coords[v])
+        G.add_edge(u, v, weight=dist)
+
+    # --- Snap isolated nodes ---
+    print("\nSnapping isolated POIs...")
+    for (lon, lat), nm in named_nodes.items():
+        if G.degree(nm) > 0:
+            continue
+
+        best = None
+        best_d = 99999
+        for other in G.nodes:
+            if other == nm:
+                continue
+            d = haversine((lon, lat), G.nodes[other]["pos"])
+            if d < best_d:
+                best_d = d
+                best = other
+
+        if best_d <= snap_threshold:
+            G.add_edge(nm, best, weight=best_d)
+            print(f"Snapped {nm} → {best} ({best_d:.2f}m)")
+
+    return G, node_coords, AC
+
+
+# =========================
+#   A* BASIC PATHFINDING
+# =========================
+
+def heuristic(graph, node, goal):
+    lon1, lat1 = graph.nodes[node]["pos"]
+    lon2, lat2 = graph.nodes[goal]["pos"]
+    R = 6371000
+    dlon = radians(lon2 - lon1)
+    dlat = radians(lat2 - lat1)
+    a = sin(dlat / 2) ** 2 + cos(radians(lat1)) * cos(radians(lat2)) * sin(dlon / 2) ** 2
+    return 2 * R * asin(sqrt(a))
+
+
+def reconstruct_path(came_from, cur):
+    path = [cur]
+    while cur in came_from:
+        cur = came_from[cur]
+        path.insert(0, cur)
     return path
 
-def get_path(graph, start, end):
-    if start not in graph or end not in graph:
-        return None  # caller can handle the message
+
+def get_path(G, start, end):
+    if start not in G or end not in G:
+        return None
+
+    WG = G.copy()
+    if start != "Back Ground" and end != "Back Ground":
+        for n in list(WG.nodes()):
+            if WG.nodes[n].get("zone") == "back":
+                WG.remove_node(n)
 
     open_set = PriorityQueue()
-    open_set.put((0, start))  # (f_score, node)
+    open_set.put((0, start))
 
-    came_from = {}
-    g_score = {node: float("inf") for node in graph.nodes}
-    f_score = {node: float("inf") for node in graph.nodes}
+    came = {}
+    g = {n: float("inf") for n in WG.nodes}
+    f = {n: float("inf") for n in WG.nodes}
 
-    g_score[start] = 0
-    f_score[start] = heuristic(graph, start, end)
+    g[start] = 0
+    f[start] = heuristic(WG, start, end)
 
     closed = set()
 
     while not open_set.empty():
-        _, current = open_set.get()
-
-        if current in closed:
+        _, cur = open_set.get()
+        if cur in closed:
             continue
-        closed.add(current)
+        closed.add(cur)
 
-        if current == end:
-            return reconstruct_path(came_from, current)
+        if cur == end:
+            return reconstruct_path(came, cur)
 
-        for neighbor in graph.neighbors(current):
-            edge_cost = graph[current][neighbor]["weight"]
-            tentative_g = g_score[current] + edge_cost
+        for nb in WG.neighbors(cur):
+            w = WG[cur][nb]["weight"]
+            g2 = g[cur] + w
+            if g2 < g[nb]:
+                came[nb] = cur
+                g[nb] = g2
+                f[nb] = g2 + heuristic(WG, nb, end)
+                open_set.put((f[nb], nb))
 
-            if tentative_g < g_score[neighbor]:
-                came_from[neighbor] = current
-                g_score[neighbor] = tentative_g
-                f_score[neighbor] = tentative_g + heuristic(graph, neighbor, end)
-                open_set.put((f_score[neighbor], neighbor))
+    return None
 
-    return None  # No path found
+
+# =========================
+#   ACCESS-AWARE PATH
+# =========================
+
+def find_accessible_path(G, AC, start, end, user_role, current_time=None):
+    if current_time is None:
+        current_time = datetime.now()
+
+    ok_start, msg_s = AC.check_access(start, user_role, current_time)
+    if not ok_start:
+        return None, f"Start blocked: {msg_s}"
+
+    ok_end, msg_e = AC.check_access(end, user_role, current_time)
+    if not ok_end:
+        return None, f"Destination blocked: {msg_e}"
+
+    allowed = [n for n in G.nodes if AC.check_access(n, user_role, current_time)[0]]
+    subG = G.subgraph(allowed)
+
+    try:
+        path = nx.shortest_path(subG, start, end, weight="weight")
+        dist = nx.shortest_path_length(subG, start, end, weight="weight")
+        return path, f"OK ({dist:.2f}m)"
+    except Exception:
+        return None, "No allowed path"
