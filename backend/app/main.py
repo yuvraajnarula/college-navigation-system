@@ -1,6 +1,6 @@
 from fastapi import FastAPI, APIRouter
 
-from api.routes import index, qr   # ← ADD THIS
+from api.routes import index, qr, session
 
 def create_app():
     app = FastAPI(
@@ -11,8 +11,8 @@ def create_app():
     api_router = APIRouter(prefix="/api/v1")
 
     api_router.include_router(index.router)
-    api_router.include_router(qr.router)     # ← ADD THIS
-
+    api_router.include_router(qr.router)     
+    api_router.include_router(session.router)
     app.include_router(api_router)
 
     print(api_router.routes)

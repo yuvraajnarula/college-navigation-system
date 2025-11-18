@@ -16,15 +16,18 @@ httptools==0.7.1
 httpx==0.28.1
 idna==3.11
 Jinja2==3.1.6
+jose==1.0.0
 markdown-it-py==4.0.0
 MarkupSafe==3.0.3
 mdurl==0.1.2
+passlib==1.7.4
 pydantic==2.12.4
 pydantic_core==2.41.5
 Pygments==2.19.2
 python-dotenv==1.2.1
 python-multipart==0.0.20
 PyYAML==6.0.3
+redis==7.0.1
 rich==14.2.0
 rich-toolkit==0.15.1
 rignore==0.7.6
@@ -39,5 +42,3 @@ urllib3==2.5.0
 uvicorn==0.38.0
 watchfiles==1.1.1
 websockets==15.0.1
-qrcode
-Pillow==10.4.0
