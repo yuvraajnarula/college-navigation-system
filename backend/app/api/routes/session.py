@@ -193,6 +193,6 @@ async def get_admin_stats(
     """Admin-only endpoint example"""
     return {
         "total_users": len(fake_users_db),
-        "active_sessions": "N/A",  # You can implement this
+        "active_sessions": "N/A", 
         "message": "Admin statistics"
     }

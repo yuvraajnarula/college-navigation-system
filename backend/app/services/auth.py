@@ -5,16 +5,15 @@ import uuid
 from typing import Optional
 from datetime import datetime
 from typing import List
-
-#db
-db = {}
+from app.db.connection import db_service
 class AuthService:
     def __init__(self):
         self.redis = redis_manager.redis_client
+        self.db = db_service
     
     async def authenticate_user(self, email: str, password: str) -> Optional[dict]:
         """Authenticate user by email and password"""
-        user = db.get(email)
+        user = self.db.get_user_(email)
         if not user:
             return None
         if not verify_password(password, user["hashed_password"]):
@@ -106,16 +105,17 @@ class AuthService:
                 3600,  # Refresh expiration
                 session_user.json()
             )
+            self.db.update_user_coords(session_user.uuid, coords)
             return session_user
         return None
     
     async def get_user_by_email(self, email: str) -> Optional[dict]:
         """Get user by email (for registration checks)"""
-        return db.get(email)
+        return self.db.get_user_by_email(email)
     
     async def register_user(self, user_data: dict) -> dict:
         """Register a new user"""
-        if user_data["email"] in db:
+        if user_data["email"] in self.db:
             raise ValueError("User already exists")
         
         user_uuid = str(uuid.uuid4())
@@ -131,7 +131,12 @@ class AuthService:
             "disabled": False
         }
         
-        db[user_data["email"]] = new_user
+        self.db[user_data["email"]] = new_user
         return new_user
+    
+    async def update_user_profile(self, user_uuid: str, update_data: dict) -> dict:
+        """Update user profile in DuckDB"""
+        self.db.update_user_profile(user_uuid, update_data)
+        return self.db.get_user_by_uuid(user_uuid)
 
 auth_service = AuthService()

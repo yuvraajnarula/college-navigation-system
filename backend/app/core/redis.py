@@ -1,24 +1,25 @@
-from pydantic_settings import BaseSettings
-from typing import Optional
+from app.core.config import settings
+import redis.asyncio as redis
 
-class Settings(BaseSettings):
-    # Redis
-    REDIS_URL: str = "redis://localhost:6379"
-    REDIS_PASSWORD: Optional[str] = None
-    REDIS_DB: int = 0
+class RedisManager:
+    def __init__(self):
+        self.redis_client = None 
     
-    # Session
-    SESSION_SECRET_KEY: str = "your-session-secret-key-change-in-production"
-    SESSION_EXPIRE_SECONDS: int = 3600  # 1 hour
+    async def init_redis(self):
+        self.redis_client = redis.from_url(
+            settings.REDIS_URL,
+            password=settings.REDIS_PASSWORD,
+            db=settings.REDIS_DB,
+            decode_responses=True,
+            socket_connect_timeout=5,
+            socket_keepalive=True
+        )
+        # testing conn
+        await self.redis_client.ping()
+        return self.redis_client
+    
+    async def close_redis(self):
+        if self.redis_client:
+            await self.redis_client.aclose()
 
-    # Rate Limiting
-    RATE_LIMIT_PER_MINUTE: int = 60
-    RATE_LIMIT_PER_HOUR: int = 1000
-    
-    # Security
-    ALGORITHM: str = "HS256"
-    
-    class Config:
-        env_file = ".env"
-
-settings = Settings()
+redis_manager = RedisManager()
