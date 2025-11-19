@@ -55,8 +55,8 @@ def main():
     # --------------------------
     #  CHANGE START / END HERE
     # --------------------------
-    start = "Entry Gate 1 "
-    end = "Back Ground"
+    start = "Entry Gate 1"
+    end = "Devadan Hall"
     user_role = UserRole.STUDENT
     # --------------------------
 
