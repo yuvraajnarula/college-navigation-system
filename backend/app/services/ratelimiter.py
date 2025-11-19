@@ -1,6 +1,6 @@
-from app.core.redis import redis_manager
-from app.core.config import settings
-from app.schemas.User import UserRole
+from core.redis import redis_manager
+from core.config import settings
+from schemas.User import UserRole
 from fastapi import HTTPException, status
 import time
 from typing import Optional

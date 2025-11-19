@@ -1,8 +1,8 @@
 from fastapi import Depends, HTTPException, status, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from app.services.auth import auth_service
-from app.schemas.User import SessionUser, UserRole
-from app.services.ratelimiter import rate_limiter
+from services.auth import auth_service
+from schemas.User import SessionUser, UserRole
+from services.ratelimiter import rate_limiter
 from typing import Optional
 
 security = HTTPBearer(auto_error=False)

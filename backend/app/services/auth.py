@@ -1,11 +1,11 @@
-from app.core.security import verify_password, get_password_hash
-from app.schemas.User import SessionUser, UserRole
-from app.core.redis import redis_manager
+from core.security import verify_password, get_password_hash
+from schemas.User import SessionUser, UserRole
+from core.redis import redis_manager
 import uuid
 from typing import Optional
 from datetime import datetime
 from typing import List
-from app.db.connection import db_service
+from db.connection import db_service
 class AuthService:
     def __init__(self):
         self.redis = redis_manager.redis_client

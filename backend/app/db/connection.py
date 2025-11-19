@@ -1,8 +1,8 @@
 import duckdb
 import uuid
 from typing import List, Optional, Dict, Any
-from app.schemas.User import UserRole
-from app.core.security import get_password_hash
+from schemas.User import UserRole
+from core.security import get_password_hash
 import os
 
 class DatabaseService:
@@ -24,7 +24,7 @@ class DatabaseService:
                 full_name VARCHAR NOT NULL,
                 hashed_password VARCHAR NOT NULL,
                 role VARCHAR NOT NULL,
-                campus_id VARCHAR,
+                campus_id VARCHAR,  
                 coords DOUBLE[],
                 is_active BOOLEAN DEFAULT TRUE,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -277,4 +277,10 @@ class DatabaseService:
         if self.conn:
             self.conn.close()
 
-db_service = DatabaseService()
+db_service = None
+
+def get_db():
+    global db_service
+    if db_service is None:
+        db_service = DatabaseService()
+    return db_service
