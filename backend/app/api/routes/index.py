@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 from core.redis import redis_manager
-from db.connection import db_service
+from db.connection import db_service, get_db
 
 router = APIRouter()
 
@@ -8,16 +8,23 @@ router = APIRouter()
 async def root():
     return {"message": "Campus Navigation System API"}
 
-
-@router.get('/health')
+@router.get("/health")
 async def health():
     try:
+        # Test Redis
         await redis_manager.redis_client.ping()
-        db_status = "connected" if db_service.conn else "disconnected"
+        redis_status = "connected"
+
+        # Test DuckDB
+        db_status = "connected" if db_service.conn is not None else "disconnected"
+
+        overall = "healthy" if redis_status == "connected" and db_status == "connected" else "degraded"
+
         return {
-            "status": "healthy", 
-            "redis": "connected", 
+            "status": overall,
+            "redis": redis_status,
             "duckdb": db_status
         }
+
     except Exception as e:
         return {"status": "unhealthy", "error": str(e)}

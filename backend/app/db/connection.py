@@ -3,7 +3,7 @@ import uuid
 from typing import List, Optional, Dict, Any
 from schemas.User import UserRole
 from core.security import get_password_hash
-import os
+
 
 class DatabaseService:
     def __init__(self, db_path: str = "campus_navigation.db"):
@@ -32,7 +32,7 @@ class DatabaseService:
             )
         """)
         
-        # Create user_sessions table for tracking
+        # Create sessions table
         self.conn.execute("""
             CREATE TABLE IF NOT EXISTS user_sessions (
                 session_id VARCHAR PRIMARY KEY,
@@ -49,14 +49,13 @@ class DatabaseService:
         self.conn.execute("CREATE INDEX IF NOT EXISTS idx_users_username ON users(username)")
         self.conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_user ON user_sessions(user_uuid)")
         
-        # Insert default admin user if not exists
+        # Default users
         self._create_default_users()
     
     def _create_default_users(self):
-        """Create default admin and test users"""
-        # Check if admin user exists
+        """Insert default admin + sample users if not exists"""
         result = self.conn.execute("SELECT COUNT(*) FROM users WHERE email = ?", 
-                                 ("admin@campus.edu",)).fetchone()
+                                   ("admin@campus.edu",)).fetchone()
         
         if result[0] == 0:
             default_users = [
@@ -106,13 +105,12 @@ class DatabaseService:
                     user["coords"], user["is_active"]
                 ))
     
-    def get_user_by_email(self, email: str) -> Optional[Dict[str, Any]]:
-        """Get user by email"""
+    def get_user_by_email(self, email: str):
         result = self.conn.execute("""
             SELECT uuid, username, email, full_name, hashed_password, role, campus_id, coords, is_active
             FROM users WHERE email = ? AND is_active = TRUE
         """, (email,)).fetchone()
-        
+
         if result:
             return {
                 "uuid": result[0],
@@ -122,13 +120,12 @@ class DatabaseService:
                 "hashed_password": result[4],
                 "role": UserRole(result[5]),
                 "campus_id": result[6],
-                "coords": result[7] if result[7] else [0.0, 0.0],
+                "coords": result[7] or [0.0, 0.0],
                 "is_active": result[8]
             }
         return None
-    
-    def get_user_by_username(self, username: str) -> Optional[Dict[str, Any]]:
-        """Get user by username"""
+
+    def get_user_by_username(self, username: str):
         result = self.conn.execute("""
             SELECT uuid, username, email, full_name, hashed_password, role, campus_id, coords, is_active
             FROM users WHERE username = ? AND is_active = TRUE
@@ -143,13 +140,12 @@ class DatabaseService:
                 "hashed_password": result[4],
                 "role": UserRole(result[5]),
                 "campus_id": result[6],
-                "coords": result[7] if result[7] else [0.0, 0.0],
+                "coords": result[7] or [0.0, 0.0],
                 "is_active": result[8]
             }
         return None
-    
-    def get_user_by_uuid(self, user_uuid: str) -> Optional[Dict[str, Any]]:
-        """Get user by UUID"""
+
+    def get_user_by_uuid(self, user_uuid: str):
         result = self.conn.execute("""
             SELECT uuid, username, email, full_name, hashed_password, role, campus_id, coords, is_active
             FROM users WHERE uuid = ? AND is_active = TRUE
@@ -164,13 +160,12 @@ class DatabaseService:
                 "hashed_password": result[4],
                 "role": UserRole(result[5]),
                 "campus_id": result[6],
-                "coords": result[7] if result[7] else [0.0, 0.0],
+                "coords": result[7] or [0.0, 0.0],
                 "is_active": result[8]
             }
         return None
-    
-    def create_user(self, user_data: Dict[str, Any]) -> Dict[str, Any]:
-        """Create a new user"""
+
+    def create_user(self, user_data: Dict[str, Any]):
         user_uuid = str(uuid.uuid4())
         
         self.conn.execute("""
@@ -189,35 +184,31 @@ class DatabaseService:
             True
         ))
         
-        # Return the created user
         return self.get_user_by_uuid(user_uuid)
-    
+
     def update_user_coords(self, user_uuid: str, coords: List[float]):
-        """Update user coordinates"""
         self.conn.execute("""
             UPDATE users 
             SET coords = ?, updated_at = CURRENT_TIMESTAMP
             WHERE uuid = ?
         """, (coords, user_uuid))
-    
+
     def update_user_profile(self, user_uuid: str, update_data: Dict[str, Any]):
-        """Update user profile information"""
-        allowed_fields = ["username", "full_name", "campus_id", "coords"]
-        update_fields = []
-        update_values = []
+        allowed = ["username", "full_name", "campus_id", "coords"]
+        fields = []
+        values = []
         
-        for field in allowed_fields:
-            if field in update_data and update_data[field] is not None:
-                update_fields.append(f"{field} = ?")
-                update_values.append(update_data[field])
+        for key in allowed:
+            if key in update_data and update_data[key] is not None:
+                fields.append(f"{key} = ?")
+                values.append(update_data[key])
         
-        if update_fields:
-            update_values.append(user_uuid)
-            query = f"UPDATE users SET {', '.join(update_fields)}, updated_at = CURRENT_TIMESTAMP WHERE uuid = ?"
-            self.conn.execute(query, update_values)
-    
-    def get_all_users(self, limit: int = 100, offset: int = 0) -> List[Dict[str, Any]]:
-        """Get all users (for admin purposes)"""
+        if fields:
+            values.append(user_uuid)
+            query = f"UPDATE users SET {', '.join(fields)}, updated_at = CURRENT_TIMESTAMP WHERE uuid = ?"
+            self.conn.execute(query, values)
+
+    def get_all_users(self, limit: int = 100, offset: int = 0):
         results = self.conn.execute("""
             SELECT uuid, username, email, full_name, role, campus_id, coords, created_at
             FROM users 
@@ -227,60 +218,57 @@ class DatabaseService:
         """, (limit, offset)).fetchall()
         
         users = []
-        for result in results:
+        for r in results:
             users.append({
-                "uuid": result[0],
-                "username": result[1],
-                "email": result[2],
-                "full_name": result[3],
-                "role": UserRole(result[4]),
-                "campus_id": result[5],
-                "coords": result[6] if result[6] else [0.0, 0.0],
-                "created_at": result[7]
+                "uuid": r[0],
+                "username": r[1],
+                "email": r[2],
+                "full_name": r[3],
+                "role": UserRole(r[4]),
+                "campus_id": r[5],
+                "coords": r[6] or [0.0, 0.0],
+                "created_at": r[7]
             })
         return users
-    
+
     def deactivate_user(self, user_uuid: str):
-        """Deactivate a user"""
         self.conn.execute("""
             UPDATE users 
             SET is_active = FALSE, updated_at = CURRENT_TIMESTAMP
             WHERE uuid = ?
         """, (user_uuid,))
-    
-    def get_user_stats(self) -> Dict[str, Any]:
-        """Get user statistics"""
-        result = self.conn.execute("""
+
+    def get_user_stats(self):
+        r = self.conn.execute("""
             SELECT 
                 COUNT(*) as total_users,
-                COUNT(CASE WHEN is_active = TRUE THEN 1 END) as active_users,
-                COUNT(CASE WHEN role = 'student' THEN 1 END) as students,
-                COUNT(CASE WHEN role = 'staff' THEN 1 END) as staff,
-                COUNT(CASE WHEN role = 'faculty' THEN 1 END) as faculty,
-                COUNT(CASE WHEN role = 'admin' THEN 1 END) as admins,
-                COUNT(CASE WHEN role = 'hosteller' THEN 1 END) as hostellers
+                COUNT(CASE WHEN is_active = TRUE THEN 1 END),
+                COUNT(CASE WHEN role = 'student' THEN 1 END),
+                COUNT(CASE WHEN role = 'staff' THEN 1 END),
+                COUNT(CASE WHEN role = 'faculty' THEN 1 END),
+                COUNT(CASE WHEN role = 'admin' THEN 1 END),
+                COUNT(CASE WHEN role = 'hosteller' THEN 1 END)
             FROM users
         """).fetchone()
         
         return {
-            "total_users": result[0],
-            "active_users": result[1],
-            "students": result[2],
-            "staff": result[3],
-            "faculty": result[4],
-            "admins": result[5],
-            "hostellers": result[6]
+            "total_users": r[0],
+            "active_users": r[1],
+            "students": r[2],
+            "staff": r[3],
+            "faculty": r[4],
+            "admins": r[5],
+            "hostellers": r[6]
         }
-    
+
     def close(self):
-        """Close database connection"""
         if self.conn:
             self.conn.close()
 
-db_service = None
+
+# ✅ Initialize DB immediately (fixes health check)
+db_service = DatabaseService()
+
 
 def get_db():
-    global db_service
-    if db_service is None:
-        db_service = DatabaseService()
     return db_service
