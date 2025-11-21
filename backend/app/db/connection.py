@@ -1,8 +1,8 @@
 import duckdb
 import uuid
 from typing import List, Optional, Dict, Any
-from schemas.User import UserRole
-from core.security import get_password_hash
+from app.schemas.User import UserRole
+from app.core.security import get_password_hash
 
 
 class DatabaseService:
