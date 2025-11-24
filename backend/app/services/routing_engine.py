@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Dict, List, Optional, Tuple, Any
 
-from graph import (
+from app.api.graph import (
     create_graph_with_access_control,
     find_accessible_path as graph_find_accessible_path,
     AccessController as GraphAccessController,
