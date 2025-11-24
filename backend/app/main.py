@@ -1,48 +1,43 @@
-from fastapi import FastAPI, APIRouter
-
-from app.api.routes import index, qr, session
-from contextlib import asynccontextmanager
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from app.api.routes import index, qr, session, path
 from app.core.redis import redis_manager
-from app.core.config import settings
 from app.db.connection import get_db
+from app.services.ratelimiter import rate_limiter
 
-@asynccontextmanager 
-async def lifespan(app: FastAPI):
+
+app = FastAPI(
+    title="College Navigation System",
+    version="1.0.0",
+)
+
+# ---------------- CORS FIX ----------------
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# ---------------- STARTUP ----------------
+@app.on_event("startup")
+async def startup():
+    print("🔧 Initializing Redis...")
     await redis_manager.init_redis()
-    print("Redis connected...")
-    print("DB init...")
-    db = get_db()
-    yield 
+    rate_limiter.redis = redis_manager.redis_client
+    get_db()
+    print("✅ Backend ready.")
+
+
+@app.on_event("shutdown")
+async def shutdown():
     await redis_manager.close_redis()
-    db_service.close()
-    print("resources closed...")
+    print("🛑 Redis closed.")
 
 
-def create_app():
-    app = FastAPI(
-        title="College Navigation System",
-        version="1.0.0",
-        lifespan=lifespan
-
-    )
-
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["http://localhost:3000"],
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
-
-    api_router = APIRouter(prefix="/api/v1")
-
-    api_router.include_router(index.router)
-    api_router.include_router(qr.router)     
-    api_router.include_router(session.router)
-    app.include_router(api_router)
-
-    print(api_router.routes)
-    return app
-
-app = create_app()
+# ---------------- ROUTES ----------------
+app.include_router(index.router, prefix="/api/v1")
+app.include_router(qr.router, prefix="/api/v1")
+app.include_router(session.router, prefix="/api/v1")
+app.include_router(path.router, prefix="/api/v1")

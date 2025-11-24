@@ -8,17 +8,21 @@ from typing import List
 from app.db.connection import db_service
 class AuthService:
     def __init__(self):
-        self.redis = redis_manager.redis_client
         self.db = db_service
     
+    @property
+    def redis(self):
+        return redis_manager.redis_client
+
+    
     async def authenticate_user(self, email: str, password: str) -> Optional[dict]:
-        """Authenticate user by email and password"""
-        user = self.db.get_user_(email)
+        user = self.db.get_user_by_email(email)
         if not user:
             return None
         if not verify_password(password, user["hashed_password"]):
             return None
         return user
+
     
     async def create_session(
         self, 
@@ -115,24 +119,23 @@ class AuthService:
     
     async def register_user(self, user_data: dict) -> dict:
         """Register a new user"""
-        if user_data["email"] in self.db:
+
+        # Check if user exists in DB properly
+        existing_user = self.db.get_user_by_email(user_data["email"])
+        if existing_user:
             raise ValueError("User already exists")
-        
-        user_uuid = str(uuid.uuid4())
-        new_user = {
-            "uuid": user_uuid,
+
+        # Create user using real DB function
+        created_user = self.db.create_user({
             "username": user_data["username"],
             "email": user_data["email"],
             "full_name": user_data["full_name"],
-            "hashed_password": get_password_hash(user_data["password"]),
-            "role": user_data.get("role", UserRole.STUDENT),
-            "campus_id": user_data.get("campus_id"),
-            "coords": [0.0, 0.0],  # Default coordinates
-            "disabled": False
-        }
-        
-        self.db[user_data["email"]] = new_user
-        return new_user
+            "password": user_data["password"],  # DB will hash it
+            "role": user_data.get("role", UserRole.STUDENT)
+        })
+
+        return created_user
+
     
     async def update_user_profile(self, user_uuid: str, update_data: dict) -> dict:
         """Update user profile in DuckDB"""
