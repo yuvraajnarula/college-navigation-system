@@ -1,6 +1,6 @@
 from fastapi import APIRouter
-from core.redis import redis_manager
-from db.connection import db_service, get_db
+from app.core.redis import redis_manager
+from app.db.connection import db_service, get_db
 
 router = APIRouter()
 

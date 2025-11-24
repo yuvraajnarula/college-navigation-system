@@ -4,7 +4,7 @@ from services.auth import auth_service
 from api.deps import get_current_user, rate_limit_dependency, require_role
 from core.config import settings
 from datetime import datetime
-from services.ratelimiter import rate_limiter
+from app.services.ratelimiter import rate_limiter
 from typing import List
 
 router = APIRouter(prefix="/session")

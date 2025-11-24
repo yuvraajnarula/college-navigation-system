@@ -1,11 +1,11 @@
 from fastapi import FastAPI, APIRouter
 
-from api.routes import index, qr, session
+from app.api.routes import index, qr, session
 from contextlib import asynccontextmanager
 from fastapi.middleware.cors import CORSMiddleware
-from core.redis import redis_manager
-from core.config import settings
-from db.connection import get_db
+from app.core.redis import redis_manager
+from app.core.config import settings
+from app.db.connection import get_db
 
 @asynccontextmanager 
 async def lifespan(app: FastAPI):
