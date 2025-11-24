@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Response, Request
 from schemas.User import UserLogin, UserRegister, SessionUser, UserResponse, UserRole
-from services.auth import auth_service
+from services.auth import auth_service  
 from api.deps import get_current_user, rate_limit_dependency, require_role
 from core.config import settings
 from datetime import datetime
