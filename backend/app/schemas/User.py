@@ -1,25 +1,15 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
+from enum import Enum
 from typing import List, Optional
-from datetime import datetime 
-from enum import Enum 
+from datetime import datetime
 
-class UserRole(Enum):
-    VISITOR = "visitor"
+class UserRole(str, Enum):
+    ADMIN = "admin"
     STUDENT = "student"
     STAFF = "staff"
     FACULTY = "faculty"
-    ADMIN = "admin"
-    HOSTELLER = 'hosteller'
-
-class SessionUser(BaseModel):
-    uuid: str 
-    coords: List[float] = Field(default_factory=lambda: [0.0, 0.0])
-    ipAddress: str
-    last_updated: Optional[datetime] = Field(None, description="Timestamp of last update")
-    role: UserRole = Field(UserRole.VISITOR, description="User Role")
-    email: Optional[str] = None
-    username: Optional[str] = None
-    full_name: Optional[str] = None
+    HOSTELLER = "hosteller"
+    VISITOR = "visitor"
 
 class UserLogin(BaseModel):
     email: str
@@ -29,12 +19,18 @@ class UserRegister(BaseModel):
     email: str
     password: str
     full_name: str
-    campus_id: Optional[str] = None
     role: UserRole = UserRole.STUDENT
 
-class Token(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
+class SessionUser(BaseModel):
+    uuid: str
+    username: str
+    email: str
+    full_name: str
+    role: UserRole
+    campus_id: Optional[str] = None
+    coords: List[float] = [0.0, 0.0]
+    ipAddress: Optional[str] = None
+    last_updated: datetime
 
 class UserResponse(BaseModel):
     uuid: str

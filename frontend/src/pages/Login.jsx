@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import MobileWrapper from "../components/MobileWrapper";
 import { useAuth } from "../context/AuthContext";
 
@@ -70,9 +70,21 @@ function LoginForm() {
         </button>
       </form>
 
-      <div className="text-center text-sm text-white/60 mb-6">
-        Christ University • Kengeri Campus
+      <div className="text-center mb-6">
+        <p className="text-white/60 text-sm mb-2">
+          Don't have an account?{" "}
+          <Link
+            to="/register"
+            className="text-white font-semibold hover:underline"
+          >
+            Register here
+          </Link>
+        </p>
+        <div className="text-center text-xs text-white/40">
+          Christ University • Kengeri Campus
+        </div>
       </div>
+
     </div>
   );
 }

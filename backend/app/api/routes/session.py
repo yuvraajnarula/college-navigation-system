@@ -48,8 +48,8 @@ async def login(
         value=session_id,
         max_age=3600,
         httponly=True,
-        secure=True,  # Set to True in production
-        samesite="none",
+        secure=False,  # Set to False for local development
+        samesite="lax",  # Changed from "none" for better compatibility
         path="/"
     )
     
@@ -110,10 +110,9 @@ async def register(
         value=session_id,
         max_age=3600,
         httponly=True,
-        secure=True,  # Set to True in production
-        samesite="none",
-        path="/"         # optional but recommended
-
+        secure=False,  # Set to False for local development
+        samesite="lax",  # Changed from "none" for better compatibility
+        path="/"
     )
     
     return {

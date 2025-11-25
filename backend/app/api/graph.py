@@ -464,3 +464,80 @@ def visualize_graph_with_access(G, access_controller, user_role=UserRole.VISITOR
     plt.tight_layout()
     plt.savefig(f"Campus_Map_Access_{user_role.value}.png", dpi=300, bbox_inches='tight')
     plt.show()
+
+from queue import PriorityQueue
+
+def heuristic(graph, node, goal):
+    """A* heuristic using haversine distance"""
+    lon1, lat1 = graph.nodes[node]["pos"]
+    lon2, lat2 = graph.nodes[goal]["pos"]
+    R = 6371000
+    dlon = radians(lon2 - lon1)
+    dlat = radians(lat2 - lat1)
+    a = sin(dlat / 2) ** 2 + cos(radians(lat1)) * cos(radians(lat2)) * sin(dlon / 2) ** 2
+    return 2 * R * asin(sqrt(a))
+
+
+def reconstruct_path(came_from, current):
+    """Reconstruct path from came_from dictionary"""
+    path = [current]
+    while current in came_from:
+        current = came_from[current]
+        path.insert(0, current)
+    return path
+
+
+def get_path(G, start, end):
+    """
+    Find path using A* algorithm.
+    Automatically excludes back zone if neither start nor end is in back zone.
+    """
+    if start not in G or end not in G:
+        return None
+
+    # Create working graph
+    working_graph = G.copy()
+    
+    # If neither start nor end is in back zone, remove all back zone nodes
+    if start != "Back Ground" and end != "Back Ground":
+        nodes_to_remove = [
+            n for n in list(working_graph.nodes())
+            if working_graph.nodes[n].get("zone") == "back"
+        ]
+        for node in nodes_to_remove:
+            working_graph.remove_node(node)
+
+    # A* implementation
+    open_set = PriorityQueue()
+    open_set.put((0, start))
+
+    came_from = {}
+    g_score = {n: float("inf") for n in working_graph.nodes}
+    f_score = {n: float("inf") for n in working_graph.nodes}
+
+    g_score[start] = 0
+    f_score[start] = heuristic(working_graph, start, end)
+
+    closed_set = set()
+
+    while not open_set.empty():
+        _, current = open_set.get()
+        
+        if current in closed_set:
+            continue
+        closed_set.add(current)
+
+        if current == end:
+            return reconstruct_path(came_from, current)
+
+        for neighbor in working_graph.neighbors(current):
+            edge_weight = working_graph[current][neighbor]["weight"]
+            tentative_g_score = g_score[current] + edge_weight
+            
+            if tentative_g_score < g_score[neighbor]:
+                came_from[neighbor] = current
+                g_score[neighbor] = tentative_g_score
+                f_score[neighbor] = g_score[neighbor] + heuristic(working_graph, neighbor, end)
+                open_set.put((f_score[neighbor], neighbor))
+
+    return None
