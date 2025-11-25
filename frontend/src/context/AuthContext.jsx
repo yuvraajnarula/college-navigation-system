@@ -7,7 +7,6 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Check if user already logged in when app loads
   useEffect(() => {
     async function fetchUser() {
       try {
@@ -28,6 +27,8 @@ export function AuthProvider({ children }) {
     if (response?.user) {
       setUser(response.user);
     }
+    console.log("Login response:", response);
+
 
     return response;
   }
