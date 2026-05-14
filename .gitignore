@@ -93,3 +93,14 @@ temp/
 *.bak
 *.old
 *.orig
+
+
+# Expo
+.expo/
+
+# SQLite runtime files
+*.wal
+*.shm
+
+# VSCode temp runner
+*tempCodeRunnerFile.py
