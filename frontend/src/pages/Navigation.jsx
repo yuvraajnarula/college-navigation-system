@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { findPath } from "../api";
 import MobileWrapper from "../components/MobileWrapper";
 import { useAuth } from "../context/AuthContext";
 
-function NavigationC() {
+import mapboxgl from "mapbox-gl";
+
+function NavigationPage() {
   const { state } = useLocation();
   const navigate = useNavigate();
   const { user, role, loading } = useAuth();
@@ -16,14 +18,33 @@ function NavigationC() {
   const from = state?.from;
   const to = state?.to;
 
-  // Redirect if NOT logged in
+  const MAPBOX_TOKEN = process.env.REACT_APP_MAPBOX_TOKEN;
+
+  const mapContainer = useRef(null);
+  const mapRef = useRef(null);
+
+  // Convert backend coordinates to GeoJSON
+  const routeGeoJSON = pathResult?.coordinates
+    ? {
+        type: "Feature",
+        geometry: {
+          type: "LineString",
+          coordinates: pathResult.coordinates.map((coord) => [
+            Number(coord.longitude),
+            Number(coord.latitude),
+          ]),
+        },
+      }
+    : null;
+
+  // Redirect if not logged in
   useEffect(() => {
     if (!loading && !user) {
       navigate("/login");
     }
   }, [loading, user, navigate]);
 
-  // Automatically fetch path if locations exist
+  // Fetch route
   useEffect(() => {
     async function fetchPath() {
       if (!from || !to) return;
@@ -31,24 +52,14 @@ function NavigationC() {
       try {
         setIsLoading(true);
         setError(null);
-        setPathResult(null);
-        
+
         const data = await findPath(from, to, role || "visitor");
-        
-        console.log("Received path data:", data);
-        console.log("Data type:", typeof data);
-        console.log("Data keys:", data ? Object.keys(data) : 'null');
-        
-        if (typeof data === 'object' && data !== null) {
-          setPathResult(data);
-        } else {
-          console.error("Unexpected response format:", data);
-          setError("Received invalid response from server");
-        }
+
+        setPathResult(data);
       } catch (err) {
-        console.error("Error fetching path:", err);
-        setError(err.message || "Path not available for your role or destination.");
-        setPathResult(null);
+        console.error(err);
+
+        setError(err.message || "Unable to generate route.");
       } finally {
         setIsLoading(false);
       }
@@ -57,184 +68,217 @@ function NavigationC() {
     fetchPath();
   }, [from, to, role]);
 
-  // Render helper - completely safe version
-  const renderPathResult = () => {
-    // Extra safety check
-    if (!pathResult) {
-      console.log("renderPathResult: pathResult is null");
-      return null;
-    }
+  // Initialize map
+  useEffect(() => {
+    if (!mapContainer.current) return;
 
-    console.log("renderPathResult called with:", pathResult);
+    mapboxgl.accessToken = MAPBOX_TOKEN;
 
-    // Verify it's an object
-    if (typeof pathResult !== 'object' || pathResult === null) {
-      console.error("renderPathResult: pathResult is not an object", typeof pathResult);
-      return (
-        <div className="bg-red-500/20 border border-red-500/40 rounded-xl p-4 text-center">
-          <p className="text-red-300 font-semibold mb-2">Invalid Response</p>
-          <p className="text-white/70 text-sm">Received unexpected data format</p>
-        </div>
-      );
-    }
+    const map = new mapboxgl.Map({
+      container: mapContainer.current,
+      style: "mapbox://styles/mapbox/dark-v11",
+      center: [77.438, 12.8625],
+      zoom: 16,
+    });
 
-    // Extract values safely
-    const isSuccess = pathResult.success === true;
-    const distance = Number(pathResult.distance_m) || 0;
-    const pathNodes = Array.isArray(pathResult.path) ? pathResult.path : [];
-    const segments = Array.isArray(pathResult.segments) ? pathResult.segments : [];
-    const message = pathResult.message ? String(pathResult.message) : '';
-    const errorText = pathResult.error ? String(pathResult.error) : '';
+    map.addControl(new mapboxgl.NavigationControl());
 
-    console.log("Extracted values:", { isSuccess, distance, pathNodesLength: pathNodes.length, segmentsLength: segments.length });
+    mapRef.current = map;
 
-    if (isSuccess) {
-      return (
-        <div className="space-y-4">
-          {/* Route Info */}
-          <div className="bg-green-500/20 border border-green-500/40 rounded-xl p-4">
-            <h3 className="text-green-300 font-bold text-lg mb-2">
-              ✓ Route Found
-            </h3>
-            <p className="text-white/90">
-              Distance: <strong>{distance.toFixed(2)}m</strong>
-            </p>
-            <p className="text-white/90">
-              Waypoints: <strong>{pathNodes.length}</strong>
-            </p>
-            {message && (
-              <p className="text-white/70 text-sm mt-2">{message}</p>
-            )}
-          </div>
+    return () => map.remove();
+  }, [MAPBOX_TOKEN]);
 
-          {/* Path Details */}
-          {pathNodes.length > 0 && (
-            <div className="bg-white/10 rounded-xl p-4 max-h-64 overflow-y-auto">
-              <h4 className="text-white font-semibold mb-2">Route Path:</h4>
-              <ol className="space-y-2 text-sm">
-                {pathNodes.map((node, idx) => {
-                  const nodeStr = node ? String(node) : `Node ${idx + 1}`;
-                  return (
-                    <li key={`node-${idx}`} className="flex items-start gap-2">
-                      <span className="bg-blue-500 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs flex-shrink-0">
-                        {idx + 1}
-                      </span>
-                      <span className="text-white/80">{nodeStr}</span>
-                    </li>
-                  );
-                })}
-              </ol>
-            </div>
-          )}
+  // Draw route
+  useEffect(() => {
+    if (!mapRef.current || !routeGeoJSON) return;
 
-          {/* Segments */}
-          {segments.length > 0 && (
-            <div className="bg-white/10 rounded-xl p-4 max-h-48 overflow-y-auto">
-              <h4 className="text-white font-semibold mb-2">Segments:</h4>
-              <div className="space-y-2 text-sm">
-                {segments.map((seg, idx) => {
-                  if (!seg || typeof seg !== 'object') {
-                    return null;
-                  }
-                  
-                  const fromNode = seg.from_node ? String(seg.from_node) : 'Unknown';
-                  const toNode = seg.to_node ? String(seg.to_node) : 'Unknown';
-                  const segDist = Number(seg.distance_m) || 0;
-                  
-                  return (
-                    <div key={`seg-${idx}`} className="flex justify-between items-center border-b border-white/10 pb-2">
-                      <span className="text-white/80 text-xs">
-                        {fromNode} → {toNode}
-                      </span>
-                      <span className="text-blue-300 font-mono text-xs">
-                        {segDist.toFixed(2)}m
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+    const map = mapRef.current;
 
-          {/* Debug JSON */}
-          <details className="bg-white/5 rounded-xl p-4 cursor-pointer">
-            <summary className="text-white/70 font-semibold cursor-pointer">
-              View Raw Data
-            </summary>
-            <pre className="mt-2 text-xs text-white/60 overflow-auto max-h-64 whitespace-pre-wrap break-words">
-              {JSON.stringify(pathResult, null, 2)}
-            </pre>
-          </details>
-        </div>
-      );
+    const drawRoute = () => {
+      // Remove old route
+      if (map.getLayer("route-line")) {
+        map.removeLayer("route-line");
+      }
+
+      if (map.getSource("route")) {
+        map.removeSource("route");
+      }
+
+      // Add route source
+      map.addSource("route", {
+        type: "geojson",
+        data: routeGeoJSON,
+      });
+
+      // Add glowing route line
+      map.addLayer({
+        id: "route-line",
+        type: "line",
+        source: "route",
+
+        layout: {
+          "line-cap": "round",
+          "line-join": "round",
+        },
+
+        paint: {
+          "line-color": "#00d4ff",
+          "line-width": 7,
+          "line-opacity": 0.9,
+          "line-blur": 0.6,
+        },
+      });
+
+      // Subtle breathing glow animation
+      let growing = true;
+      let glow = 0.6;
+
+      function animateGlow() {
+        if (!map || !map.getLayer("route-line")) return;
+
+        if (growing) {
+          glow += 0.01;
+
+          if (glow >= 1.2) {
+            growing = false;
+          }
+        } else {
+          glow -= 0.01;
+
+          if (glow <= 0.6) {
+            growing = true;
+          }
+        }
+
+        map.setPaintProperty("route-line", "line-blur", glow);
+
+        requestAnimationFrame(animateGlow);
+      }
+
+      animateGlow();
+
+      // START MARKER
+      const startCoord = routeGeoJSON.geometry.coordinates[0];
+
+      new mapboxgl.Marker({
+        color: "#00ff88",
+      })
+        .setLngLat(startCoord)
+        .addTo(map);
+
+      // END MARKER
+      const endCoord =
+        routeGeoJSON.geometry.coordinates[
+          routeGeoJSON.geometry.coordinates.length - 1
+        ];
+
+      new mapboxgl.Marker({
+        color: "#ff3b3b",
+      })
+        .setLngLat(endCoord)
+        .addTo(map);
+
+      // Fit bounds
+      const bounds = new mapboxgl.LngLatBounds();
+
+      routeGeoJSON.geometry.coordinates.forEach((coord) => {
+        bounds.extend(coord);
+      });
+
+      map.fitBounds(bounds, {
+        padding: {
+          top: 100,
+          bottom: 100,
+          left: 50,
+          right: 50,
+        },
+        duration: 2000,
+      });
+    };
+
+    if (!map.isStyleLoaded()) {
+      map.once("load", drawRoute);
     } else {
-      // Handle failure case
-      const errorMsg = errorText || message || "Unable to find a path";
-      
-      return (
-        <div className="bg-red-500/20 border border-red-500/40 rounded-xl p-4 text-center">
-          <p className="text-red-300 font-semibold mb-2">
-            ✗ No Route Found
-          </p>
-          <p className="text-white/70 text-sm">{errorMsg}</p>
-        </div>
-      );
+      drawRoute();
     }
-  };
+  }, [routeGeoJSON]);
 
   return (
     <div className="w-screen min-h-screen bg-gradient-to-b from-blue-900 to-blue-700 text-white p-5">
-      
+      {/* Header */}
       <div className="bg-white/10 border border-white/20 backdrop-blur-lg rounded-2xl p-5 shadow-lg mb-6">
-        <h1 className="text-2xl font-extrabold mb-1">Navigation</h1>
+        <h1 className="text-2xl font-extrabold mb-1">Campus Navigation</h1>
+
         <p className="text-white/60 text-sm">
-          {(from && to) ? `Routing from ${from} → ${to}` : "Select your route"}
+          {from && to ? `Routing from ${from} → ${to}` : "Select your route"}
         </p>
       </div>
 
-      {/* Route summary */}
+      {/* Route Summary */}
       <div className="flex flex-col gap-4 mb-6">
         {from && (
           <div className="bg-white/10 rounded-xl p-4 border border-white/20 backdrop-blur-md shadow">
             <h2 className="font-semibold text-lg">From</h2>
+
             <p className="text-white/70">{String(from)}</p>
           </div>
         )}
+
         {to && (
           <div className="bg-white/10 rounded-xl p-4 border border-white/20 backdrop-blur-md shadow">
             <h2 className="font-semibold text-lg">To</h2>
+
             <p className="text-white/70">{String(to)}</p>
           </div>
         )}
       </div>
 
-      {/* Map / path results */}
-      <div
-        id="nav-map"
-        className="w-full min-h-72 bg-white/5 border border-white/20 rounded-2xl flex flex-col items-start justify-start text-white/50 text-sm shadow p-4"
-      >
-        {(!from || !to) ? (
-          <div className="w-full h-full flex items-center justify-center">
-            <span>Select a route first.</span>
-          </div>
-        ) : error ? (
-          <div className="w-full h-full flex items-center justify-center">
-            <span className="text-red-400">{String(error)}</span>
-          </div>
-        ) : isLoading ? (
-          <div className="w-full h-full flex items-center justify-center">
-            <span>Loading route...</span>
-          </div>
-        ) : pathResult ? (
-          <div className="w-full">
-            {renderPathResult()}
-          </div>
-        ) : (
-          <div className="w-full h-full flex items-center justify-center">
-            <span>No route data available.</span>
-          </div>
-        )}
+      {/* Loading */}
+      {isLoading && (
+        <div className="mb-4 text-center text-white/70">Loading route...</div>
+      )}
+
+      {/* Error */}
+      {error && (
+        <div className="mb-4 bg-red-500/20 border border-red-500/40 rounded-xl p-4 text-center">
+          <p className="text-red-300">{error}</p>
+        </div>
+      )}
+
+      {/* Map */}
+      <div className="w-full h-[500px] rounded-2xl overflow-hidden border border-white/20 shadow-lg">
+        <div ref={mapContainer} className="w-full h-full" />
       </div>
+
+      {/* Route Details */}
+      {pathResult?.success && (
+        <div className="mt-6 bg-white/10 rounded-2xl p-5 border border-white/20">
+          <h2 className="text-xl font-bold mb-3">Route Details</h2>
+
+          <p className="text-white/80 mb-2">
+            Distance:{" "}
+            <strong>{Number(pathResult.distance_m).toFixed(2)}m</strong>
+          </p>
+
+          <p className="text-white/80 mb-4">
+            Waypoints: <strong>{pathResult.path?.length || 0}</strong>
+          </p>
+
+          <div className="max-h-64 overflow-y-auto">
+            <ol className="space-y-2 text-sm">
+              {pathResult.path?.map((node, idx) => (
+                <li key={idx} className="flex items-center gap-3">
+                  <span className="bg-blue-500 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs">
+                    {idx + 1}
+                  </span>
+
+                  <span className="text-white/80">{String(node)}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </div>
+      )}
 
       <div className="h-8"></div>
     </div>
@@ -242,5 +286,9 @@ function NavigationC() {
 }
 
 export default function Navigation() {
-  return <MobileWrapper><NavigationC /></MobileWrapper>;
+  return (
+    <MobileWrapper>
+      <NavigationPage />
+    </MobileWrapper>
+  );
 }
