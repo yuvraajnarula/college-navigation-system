@@ -9,6 +9,7 @@ from app.api.graph import create_graph_with_access_control, find_accessible_path
 from app.schemas.User import UserRole
 from pathlib import Path
 import traceback
+import math
 
 router = APIRouter(prefix="/locations", tags=["Locations"])
 
@@ -53,6 +54,16 @@ class RouteResponse(BaseModel):
     message: str
     error: Optional[str] = None
 
+class NearestNodeRequest(BaseModel):
+    latitude: float
+    longitude: float
+
+class NearestNodeResponse(BaseModel):
+    nearest_node: str
+    distance_m: float
+    latitude: float
+    longitude: float
+
 def is_actual_place(name: str) -> bool:
     """Check if the location name is an actual place (not waypoint or way)"""
     name_lower = name.lower()
@@ -79,6 +90,28 @@ def parse_wkt_coordinates(wkt: str):
         if match:
             return float(match[1]), float(match[2])
     return None, None
+
+def haversine_distance(lat1, lon1, lat2, lon2):
+    R = 6371000  # Earth radius in meters
+
+    lat1 = math.radians(lat1)
+    lon1 = math.radians(lon1)
+    lat2 = math.radians(lat2)
+    lon2 = math.radians(lon2)
+
+    dlat = lat2 - lat1
+    dlon = lon2 - lon1
+
+    a = (
+        math.sin(dlat / 2) ** 2
+        + math.cos(lat1)
+        * math.cos(lat2)
+        * math.sin(dlon / 2) ** 2
+    )
+
+    c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+    return R * c
 
 def parse_csv_file():
     """Parse the CSV file and separate points and lines, filtering out waypoints"""
@@ -310,4 +343,48 @@ async def find_path_debug(
             success=False,
             message="Internal server error",
             error=str(e)
+        )
+    
+@router.post("/nearest-node", response_model=NearestNodeResponse)
+async def nearest_node(
+    request: NearestNodeRequest,
+    current_user=Depends(get_current_user)
+):
+    try:
+        G, node_coords, AC = create_graph_with_access_control()
+
+        nearest = None
+        min_distance = float("inf")
+
+        for node, coords in node_coords.items():
+            lon, lat = coords
+
+            dist = haversine_distance(
+                request.latitude,
+                request.longitude,
+                lat,
+                lon
+            )
+
+            if dist < min_distance:
+                min_distance = dist
+                nearest = (node, lat, lon)
+
+        if nearest is None:
+            raise HTTPException(
+                status_code=404,
+                detail="No nearby node found"
+            )
+
+        return NearestNodeResponse(
+            nearest_node=nearest[0],
+            distance_m=round(min_distance, 2),
+            latitude=nearest[1],
+            longitude=nearest[2]
+        )
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=str(e)
         )

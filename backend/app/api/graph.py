@@ -350,10 +350,7 @@ def create_graph_with_access_control():
 
     return G, node_coords, access_controller
 
-
-# =========================
 #  Access-aware shortest path
-# =========================
 
 def find_accessible_path(
     G: nx.Graph,
@@ -382,26 +379,13 @@ def find_accessible_path(
     if not end_access:
         return None, f"Cannot reach {end}: {end_reason}"
 
-    # Create a subgraph with only accessible nodes
-    accessible_nodes = []
-    for node in G.nodes():
-        has_access, _ = access_controller.check_access(node, user_role, current_time)
-        if has_access:
-            accessible_nodes.append(node)
-
-    accessible_graph = G.subgraph(accessible_nodes)
-
     try:
-        path = nx.shortest_path(accessible_graph, start, end, weight='weight')
-        total_distance = nx.shortest_path_length(accessible_graph, start, end, weight='weight')
+        path = nx.shortest_path(G, start, end, weight='weight')
+        total_distance = nx.shortest_path_length(G, start, end, weight='weight')
+
         return path, f"Path found (Distance: {total_distance:.2f}m)"
     except nx.NetworkXNoPath:
         return None, "No accessible path found between the locations"
-
-
-# =========================
-#  Visualization (still here if you want)
-# =========================
 
 def visualize_graph_with_access(G, access_controller, user_role=UserRole.VISITOR, current_time=None):
     if current_time is None:
