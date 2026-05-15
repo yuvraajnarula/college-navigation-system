@@ -7,15 +7,20 @@ import { useAuth } from "../context/AuthContext";
 import mapboxgl from "mapbox-gl";
 
 function NavigationPage() {
-  const { state } = useLocation();
+  const location = useLocation();
+  const { state } = location;
   const navigate = useNavigate();
-  const { user, role, loading } = useAuth();
+  const { user, role, isLoading } = useAuth();
 
   const [pathResult, setPathResult] = useState(null);
   const [error, setError] = useState(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [routeLoading, setRouteLoading] = useState(false);
 
-  const from = state?.from;
+  const queryParams = new URLSearchParams(location.search);
+
+  const qrSource = queryParams.get("source");
+
+  const from = qrSource || state?.from;
   const to = state?.to;
 
   const MAPBOX_TOKEN = process.env.REACT_APP_MAPBOX_TOKEN;
@@ -39,10 +44,10 @@ function NavigationPage() {
 
   // Redirect if not logged in
   useEffect(() => {
-    if (!loading && !user) {
+    if (!isLoading && !user) {
       navigate("/login");
     }
-  }, [loading, user, navigate]);
+  }, [isLoading, user, navigate]);
 
   // Fetch route
   useEffect(() => {
@@ -50,7 +55,7 @@ function NavigationPage() {
       if (!from || !to) return;
 
       try {
-        setIsLoading(true);
+        setRouteLoading(true);
         setError(null);
 
         const data = await findPath(from, to, role || "visitor");
@@ -61,7 +66,7 @@ function NavigationPage() {
 
         setError(err.message || "Unable to generate route.");
       } finally {
-        setIsLoading(false);
+        setRouteLoading(false);
       }
     }
 
@@ -234,7 +239,7 @@ function NavigationPage() {
       </div>
 
       {/* Loading */}
-      {isLoading && (
+      {routeLoading && (
         <div className="mb-4 text-center text-white/70">Loading route...</div>
       )}
 
