@@ -1,5 +1,5 @@
 from datetime import datetime
-from app.api.path import create_graph_with_access_control, find_accessible_path, UserRole
+from backend.app.api.depricated_path import create_graph_with_access_control, find_accessible_path, UserRole
 from app.api.visualize import visualize_path
 import re
 import matplotlib.pyplot as plt

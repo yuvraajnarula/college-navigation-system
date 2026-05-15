@@ -1,5 +1,5 @@
 from app.api.graph import create_graph_with_access_control
-from app.api.path import get_path
+from backend.app.api.depricated_path import get_path
 import networkx as nx
 import matplotlib.pyplot as plt
 
