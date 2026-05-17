@@ -45,12 +45,17 @@ class RouteCoordinate(BaseModel):
     longitude: float
     latitude: float
 
+class RouteInstruction(BaseModel):
+    step: int
+    instruction: str
+
 class RouteResponse(BaseModel):
     success: bool
     path: Optional[List[str]] = None
     coordinates: Optional[List[RouteCoordinate]] = None
     distance_m: Optional[float] = None
     segments: Optional[List[RouteSegment]] = None
+    instructions: Optional[List[RouteInstruction]] = None
     message: str
     error: Optional[str] = None
 
@@ -112,6 +117,160 @@ def haversine_distance(lat1, lon1, lat2, lon2):
     c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
     return R * c
+
+def is_internal_node(node_name):
+    """
+    Determine whether node is internal/helper node.
+    """
+
+    if node_name.startswith("Waypoint"):
+        return True
+
+    if "," in node_name:
+        return True
+
+    return False
+
+def calculate_turn_direction(prev_coord, curr_coord, next_coord):
+    """
+    Determine turn direction using vector angles.
+    """
+
+    import math
+
+    x1 = curr_coord[0] - prev_coord[0]
+    y1 = curr_coord[1] - prev_coord[1]
+
+    x2 = next_coord[0] - curr_coord[0]
+    y2 = next_coord[1] - curr_coord[1]
+
+    # Dot product
+    dot = (x1 * x2) + (y1 * y2)
+
+    # Magnitudes
+    mag1 = math.sqrt((x1 ** 2) + (y1 ** 2))
+    mag2 = math.sqrt((x2 ** 2) + (y2 ** 2))
+
+    if mag1 == 0 or mag2 == 0:
+        return None
+
+    # Angle
+    cos_angle = dot / (mag1 * mag2)
+
+    # Clamp
+    cos_angle = max(-1, min(1, cos_angle))
+
+    angle = math.degrees(math.acos(cos_angle))
+
+    # Cross product for left/right
+    cross = (x1 * y2) - (y1 * x2)
+
+    # Ignore tiny corrections / road smoothing
+    if angle < 30:
+        return "Continue straight"
+
+    # Slight turns
+    if angle < 45:
+        if cross > 0:
+            return "Slight left"
+        return "Slight right"
+       
+    # Normal turns
+    if angle < 100:
+        if cross > 0:
+            return "Turn left"
+        return "Turn right"
+
+    # Sharp turns
+    if cross > 0:
+        return "Sharp left"
+
+    return "Sharp right"
+
+def generate_route_instructions(path, node_coords):
+    instructions = []
+
+    if not path:
+        return instructions
+
+    instructions.append(
+        RouteInstruction(
+            step=1,
+            instruction=f"Start at {path[0]}"
+        )
+    )
+
+    step_counter = 2
+
+    last_direction = None
+
+    last_turn_index = -999
+
+    for i in range(1, len(path) - 1):
+
+        prev_node = path[i - 1]
+        curr_node = path[i]
+        next_node = path[i + 1]
+
+        prev_coord = node_coords.get(prev_node)
+        curr_coord = node_coords.get(curr_node)
+        next_coord = node_coords.get(next_node)
+
+        if not prev_coord or not curr_coord or not next_coord:
+            continue
+
+        direction = calculate_turn_direction(
+            prev_coord,
+            curr_coord,
+            next_coord
+        )
+
+        if not direction:
+            continue
+
+        # Ignore tiny corrections
+        if direction in ["Slight left", "Slight right"]:
+            continue
+
+        # Ignore repeated straights
+        if direction == "Continue straight":
+            continue
+
+        # Prevent duplicate consecutive instructions
+        if direction == last_direction:
+            continue
+
+        # Ignore nearby micro-corrections after a turn
+        if i - last_turn_index < 3:
+            continue
+
+        last_turn_index = i
+
+        last_direction = direction
+
+        # Clean display label
+        display_node = curr_node
+
+        if is_internal_node(curr_node):
+            display_node = "next junction"
+
+        instructions.append(
+            RouteInstruction(
+                step=step_counter,
+                instruction=f"{direction} near {display_node}"
+            )
+        )
+
+        step_counter += 1
+
+    instructions.append(
+        RouteInstruction(
+            step=step_counter,
+            instruction=f"Destination reached at {path[-1]}"
+        )
+    )
+
+    return instructions
 
 def parse_csv_file():
     """Parse the CSV file and separate points and lines, filtering out waypoints"""
@@ -306,6 +465,8 @@ async def find_path_debug(
         total_distance = 0
         coordinates = []
         segments = []
+
+        instructions = generate_route_instructions(path, node_coords)
         
         for i, node in enumerate(path):
             coord = node_coords.get(node)
@@ -333,6 +494,7 @@ async def find_path_debug(
             coordinates=coordinates,
             distance_m=round(total_distance, 2),
             segments=segments,
+            instructions=instructions,
             message=f"Path found with {len(path)} nodes, total distance: {round(total_distance, 2)}m"
         )
         
