@@ -78,6 +78,13 @@ class DeviationCheckResponse(BaseModel):
     is_off_route: bool
     nearest_distance_m: float
 
+class LiveLocationResponse(BaseModel):
+    nearest_node: str
+    snapped_latitude: float
+    snapped_longitude: float
+    is_off_route: bool
+    distance_from_route_m: float
+
 def is_actual_place(name: str) -> bool:
     """Check if the location name is an actual place (not waypoint or way)"""
     name_lower = name.lower()
@@ -587,6 +594,65 @@ async def check_route_deviation(
         return DeviationCheckResponse(
             is_off_route=min_distance > OFF_ROUTE_THRESHOLD,
             nearest_distance_m=round(min_distance, 2)
+        )
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=str(e)
+        )
+
+@router.post("/live-location-update", response_model=LiveLocationResponse)
+async def live_location_update(
+    request: DeviationCheckRequest,
+    current_user=Depends(get_current_user)
+):
+    try:
+
+        G, node_coords, AC = create_graph_with_access_control()
+
+        nearest_node = None
+        min_graph_distance = float("inf")
+
+        # Find nearest graph node
+        for node, coords in node_coords.items():
+
+            lon, lat = coords
+
+            dist = haversine_distance(
+                request.latitude,
+                request.longitude,
+                lat,
+                lon
+            )
+
+            if dist < min_graph_distance:
+                min_graph_distance = dist
+                nearest_node = (node, lat, lon)
+
+        # Check route deviation
+        min_route_distance = float("inf")
+
+        for point in request.route_coordinates:
+
+            dist = haversine_distance(
+                request.latitude,
+                request.longitude,
+                point.latitude,
+                point.longitude
+            )
+
+            if dist < min_route_distance:
+                min_route_distance = dist
+
+        OFF_ROUTE_THRESHOLD = 20
+
+        return LiveLocationResponse(
+            nearest_node=nearest_node[0],
+            snapped_latitude=nearest_node[1],
+            snapped_longitude=nearest_node[2],
+            is_off_route=min_route_distance > OFF_ROUTE_THRESHOLD,
+            distance_from_route_m=round(min_route_distance, 2)
         )
 
     except Exception as e:
