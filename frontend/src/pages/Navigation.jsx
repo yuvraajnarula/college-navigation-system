@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { findPath } from "../api";
+import { findPath, liveLocationUpdate } from "../api";
 import MobileWrapper from "../components/MobileWrapper";
 import { useAuth } from "../context/AuthContext";
 
@@ -15,6 +15,11 @@ function NavigationPage() {
   const [pathResult, setPathResult] = useState(null);
   const [error, setError] = useState(null);
   const [routeLoading, setRouteLoading] = useState(false);
+
+  const [liveLocation, setLiveLocation] = useState(null);
+  const [rawLocation, setRawLocation] = useState(null);
+  const userMarkerRef = useRef(null);
+  const rawMarkerRef = useRef(null);
 
   const queryParams = new URLSearchParams(location.search);
 
@@ -72,6 +77,50 @@ function NavigationPage() {
 
     fetchPath();
   }, [from, to, role]);
+
+  // Live location tracking
+  useEffect(() => {
+    if (!navigator.geolocation) {
+      console.error("Geolocation not supported");
+      return;
+    }
+
+    if (!pathResult?.coordinates) return;
+
+    const watchId = navigator.geolocation.watchPosition(
+      async (position) => {
+        try {
+          setRawLocation({
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+          });
+          const payload = {
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+            route_coordinates: pathResult.coordinates,
+          };
+
+          const data = await liveLocationUpdate(payload);
+
+          setLiveLocation(data);
+        } catch (err) {
+          console.error("Live location update failed:", err);
+        }
+      },
+
+      (err) => {
+        console.error("GPS error:", err);
+      },
+
+      {
+        enableHighAccuracy: true,
+        maximumAge: 3000,
+        timeout: 5000,
+      },
+    );
+
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [pathResult]);
 
   // Initialize map
   useEffect(() => {
@@ -199,6 +248,39 @@ function NavigationPage() {
         },
         duration: 2000,
       });
+      // Live user marker
+      if (liveLocation) {
+        const userCoords = [
+          liveLocation.snapped_longitude,
+          liveLocation.snapped_latitude,
+        ];
+
+        // Remove old marker
+        if (userMarkerRef.current) {
+          userMarkerRef.current.remove();
+        }
+
+        // Create new marker
+        userMarkerRef.current = new mapboxgl.Marker({
+          color: "#3b82f6",
+        })
+          .setLngLat(userCoords)
+          .addTo(map);
+      }
+      // Raw GPS marker
+      if (rawLocation) {
+        const rawCoords = [rawLocation.longitude, rawLocation.latitude];
+
+        if (rawMarkerRef.current) {
+          rawMarkerRef.current.remove();
+        }
+
+        rawMarkerRef.current = new mapboxgl.Marker({
+          color: "#ff00ff",
+        })
+          .setLngLat(rawCoords)
+          .addTo(map);
+      }
     };
 
     if (!map.isStyleLoaded()) {
@@ -206,7 +288,7 @@ function NavigationPage() {
     } else {
       drawRoute();
     }
-  }, [routeGeoJSON]);
+  }, [routeGeoJSON, liveLocation, rawLocation]);
 
   return (
     <div className="w-screen min-h-screen bg-gradient-to-b from-blue-900 to-blue-700 text-white p-5">
