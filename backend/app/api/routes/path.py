@@ -69,6 +69,15 @@ class NearestNodeResponse(BaseModel):
     latitude: float
     longitude: float
 
+class DeviationCheckRequest(BaseModel):
+    latitude: float
+    longitude: float
+    route_coordinates: List[RouteCoordinate]
+
+class DeviationCheckResponse(BaseModel):
+    is_off_route: bool
+    nearest_distance_m: float
+
 def is_actual_place(name: str) -> bool:
     """Check if the location name is an actual place (not waypoint or way)"""
     name_lower = name.lower()
@@ -543,6 +552,41 @@ async def nearest_node(
             distance_m=round(min_distance, 2),
             latitude=nearest[1],
             longitude=nearest[2]
+        )
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=str(e)
+        )
+    
+@router.post("/check-deviation", response_model=DeviationCheckResponse)
+async def check_route_deviation(
+    request: DeviationCheckRequest,
+    current_user=Depends(get_current_user)
+):
+    try:
+
+        min_distance = float("inf")
+
+        for point in request.route_coordinates:
+
+            dist = haversine_distance(
+                request.latitude,
+                request.longitude,
+                point.latitude,
+                point.longitude
+            )
+
+            if dist < min_distance:
+                min_distance = dist
+
+        # Distance threshold for rerouting
+        OFF_ROUTE_THRESHOLD = 20
+
+        return DeviationCheckResponse(
+            is_off_route=min_distance > OFF_ROUTE_THRESHOLD,
+            nearest_distance_m=round(min_distance, 2)
         )
 
     except Exception as e:
