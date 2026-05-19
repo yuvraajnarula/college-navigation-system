@@ -13,23 +13,30 @@ from typing import Dict, List, Tuple, Optional, Set
 # =========================
 
 BACK_REGION = {
-    # Pure back-only nodes behind Devadan
+
+    "Back Ground",
+
+    # Eastern backside corridor
+    "Waypoint 27",
+    "Waypoint 28",
+    "Waypoint 29",
+    "Waypoint 30",
+
+    "Waypoint 31",
+    "Waypoint 32",
+    "Waypoint 33",
     "Waypoint 34",
+
+    "Waypoint 35",
     "Waypoint 36",
+    "Waypoint 37",
+    "Waypoint 38",
+
     "Waypoint 39",
     "Waypoint 40",
     "Waypoint 41",
     "Waypoint 42",
-
-    # Back-only nodes behind Juice World (NOT the main road)
-    "Waypoint 33",
-    "Waypoint 38",
-
-    # Actual back-area destination
-    "Back Ground",
 }
-
-
 
 # =========================
 #  Access Control
@@ -196,15 +203,19 @@ class AccessController:
         if user_role not in allowed_roles:
             return False, f"Access denied: {rule['description']}"
 
+        '''
         if access_level == AccessLevel.TIME_BASED and "time_restrictions" in rule:
             current_time_only = current_time.time()
             start_time = rule["time_restrictions"]["start"]
             end_time = rule["time_restrictions"]["end"]
 
             if not (start_time <= current_time_only <= end_time):
-                return False, f"Access denied: {rule['description']}"
+                return False, f"Access denied: {rule['description']}" 
+
+        '''
 
         return True, "Access granted"
+        
 
     def get_accessible_nodes(
         self,
@@ -322,7 +333,23 @@ def create_graph_with_access_control():
     for u, v in edges:
         if u in node_coords and v in node_coords:
             dist = haversine(node_coords[u], node_coords[v])
-            G.add_edge(u, v, weight=round(dist, 2))
+
+            # Behavioral routing penalty
+            penalty_multiplier = 1.0
+
+            u_zone = G.nodes[u].get("zone")
+            v_zone = G.nodes[v].get("zone")
+
+            if u_zone == "back" or v_zone == "back":
+                penalty_multiplier = 1.8
+
+            weighted_dist = dist * penalty_multiplier
+
+            G.add_edge(
+                u,
+                v,
+                weight=round(weighted_dist, 2)
+            )
 
     # === Step 4: Snap isolated POIs to nearest edge ===
     print("\nSnapping isolated POIs...")
@@ -498,15 +525,6 @@ def get_path(G, start, end):
     # Create working graph
     working_graph = G.copy()
     
-    # If neither start nor end is in back zone, remove all back zone nodes
-    if start != "Back Ground" and end != "Back Ground":
-        nodes_to_remove = [
-            n for n in list(working_graph.nodes())
-            if working_graph.nodes[n].get("zone") == "back"
-        ]
-        for node in nodes_to_remove:
-            working_graph.remove_node(node)
-
     # A* implementation
     open_set = PriorityQueue()
     open_set.put((0, start))

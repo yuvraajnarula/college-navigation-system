@@ -1,5 +1,5 @@
 from queue import PriorityQueue
-from math import radians, cos, sin, asin, sqrt
+from math import dist, radians, cos, sin, asin, sqrt
 import networkx as nx
 import os
 import re
@@ -174,7 +174,20 @@ def create_graph_with_access_control():
 
     for u, v in edges:
         dist = haversine(node_coords[u], node_coords[v])
-        G.add_edge(u, v, weight=dist)
+
+        penalty = 1.0
+
+        if (
+            G.nodes[u].get("zone") == "back"
+            or G.nodes[v].get("zone") == "back"
+        ):
+            penalty = 1.8
+
+        G.add_edge(
+            u,
+            v,
+            weight=dist * penalty
+        )
 
     # --- Snap isolated nodes ---
     print("\nSnapping isolated POIs...")
@@ -224,12 +237,8 @@ def reconstruct_path(came_from, cur):
 def get_path(G, start, end):
     if start not in G or end not in G:
         return None
-
+    
     WG = G.copy()
-    if start != "Back Ground" and end != "Back Ground":
-        for n in list(WG.nodes()):
-            if WG.nodes[n].get("zone") == "back":
-                WG.remove_node(n)
 
     open_set = PriorityQueue()
     open_set.put((0, start))
