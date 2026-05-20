@@ -454,10 +454,7 @@ def create_graph_with_access_control():
 
     return G, node_coords, access_controller
 
-
-# =========================
 #  Access-aware shortest path
-# =========================
 
 def find_accessible_path(G, AC, start, end, current_time=None):
 

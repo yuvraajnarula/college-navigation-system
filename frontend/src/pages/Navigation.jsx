@@ -1,21 +1,31 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { findPath } from "../api";
+import { findPath, liveLocationUpdate } from "../api";
 import MobileWrapper from "../components/MobileWrapper";
 import { useAuth } from "../context/AuthContext";
 
 import mapboxgl from "mapbox-gl";
 
 function NavigationPage() {
-  const { state } = useLocation();
+  const location = useLocation();
+  const { state } = location;
   const navigate = useNavigate();
-  const { user, role, loading } = useAuth();
+  const { user, role, isLoading } = useAuth();
 
   const [pathResult, setPathResult] = useState(null);
   const [error, setError] = useState(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [routeLoading, setRouteLoading] = useState(false);
 
-  const from = state?.from;
+  const [liveLocation, setLiveLocation] = useState(null);
+  const [rawLocation, setRawLocation] = useState(null);
+  const userMarkerRef = useRef(null);
+  const rawMarkerRef = useRef(null);
+
+  const queryParams = new URLSearchParams(location.search);
+
+  const qrSource = queryParams.get("source");
+
+  const from = qrSource || state?.from;
   const to = state?.to;
 
   const MAPBOX_TOKEN = process.env.REACT_APP_MAPBOX_TOKEN;
@@ -39,10 +49,10 @@ function NavigationPage() {
 
   // Redirect if not logged in
   useEffect(() => {
-    if (!loading && !user) {
+    if (!isLoading && !user) {
       navigate("/login");
     }
-  }, [loading, user, navigate]);
+  }, [isLoading, user, navigate]);
 
   // Fetch route
   useEffect(() => {
@@ -50,7 +60,7 @@ function NavigationPage() {
       if (!from || !to) return;
 
       try {
-        setIsLoading(true);
+        setRouteLoading(true);
         setError(null);
 
         const data = await findPath(from, to, role || "visitor");
@@ -61,12 +71,56 @@ function NavigationPage() {
 
         setError(err.message || "Unable to generate route.");
       } finally {
-        setIsLoading(false);
+        setRouteLoading(false);
       }
     }
 
     fetchPath();
   }, [from, to, role]);
+
+  // Live location tracking
+  useEffect(() => {
+    if (!navigator.geolocation) {
+      console.error("Geolocation not supported");
+      return;
+    }
+
+    if (!pathResult?.coordinates) return;
+
+    const watchId = navigator.geolocation.watchPosition(
+      async (position) => {
+        try {
+          setRawLocation({
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+          });
+          const payload = {
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+            route_coordinates: pathResult.coordinates,
+          };
+
+          const data = await liveLocationUpdate(payload);
+
+          setLiveLocation(data);
+        } catch (err) {
+          console.error("Live location update failed:", err);
+        }
+      },
+
+      (err) => {
+        console.error("GPS error:", err);
+      },
+
+      {
+        enableHighAccuracy: true,
+        maximumAge: 3000,
+        timeout: 5000,
+      },
+    );
+
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [pathResult]);
 
   // Initialize map
   useEffect(() => {
@@ -194,6 +248,39 @@ function NavigationPage() {
         },
         duration: 2000,
       });
+      // Live user marker
+      if (liveLocation) {
+        const userCoords = [
+          liveLocation.snapped_longitude,
+          liveLocation.snapped_latitude,
+        ];
+
+        // Remove old marker
+        if (userMarkerRef.current) {
+          userMarkerRef.current.remove();
+        }
+
+        // Create new marker
+        userMarkerRef.current = new mapboxgl.Marker({
+          color: "#3b82f6",
+        })
+          .setLngLat(userCoords)
+          .addTo(map);
+      }
+      // Raw GPS marker
+      if (rawLocation) {
+        const rawCoords = [rawLocation.longitude, rawLocation.latitude];
+
+        if (rawMarkerRef.current) {
+          rawMarkerRef.current.remove();
+        }
+
+        rawMarkerRef.current = new mapboxgl.Marker({
+          color: "#ff00ff",
+        })
+          .setLngLat(rawCoords)
+          .addTo(map);
+      }
     };
 
     if (!map.isStyleLoaded()) {
@@ -201,7 +288,7 @@ function NavigationPage() {
     } else {
       drawRoute();
     }
-  }, [routeGeoJSON]);
+  }, [routeGeoJSON, liveLocation, rawLocation]);
 
   return (
     <div className="w-screen min-h-screen bg-gradient-to-b from-blue-900 to-blue-700 text-white p-5">
@@ -234,7 +321,7 @@ function NavigationPage() {
       </div>
 
       {/* Loading */}
-      {isLoading && (
+      {routeLoading && (
         <div className="mb-4 text-center text-white/70">Loading route...</div>
       )}
 
