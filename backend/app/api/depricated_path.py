@@ -1,10 +1,12 @@
 from queue import PriorityQueue
-from math import radians, cos, sin, asin, sqrt
+from math import dist, radians, cos, sin, asin, sqrt
 import networkx as nx
 import os
 import re
 import pandas as pd
 from datetime import datetime
+
+from backend.app.services import location
 
 
 # =========================
@@ -43,10 +45,9 @@ from datetime import datetime, time
 
 
 class AccessLevel(Enum):
-    PUBLIC = "public"
-    RESTRICTED = "restricted"
-    TIME_BASED = "time_based"
-    STAFF_ONLY = "staff_only"
+    ALWAYS_OPEN = "always_open"
+    COLLEGE_HOURS = "college_hours"
+    CAMPUS_HOURS = "campus_hours"
 
 
 class UserRole(Enum):
@@ -61,39 +62,112 @@ class UserRole(Enum):
 class AccessController:
     def __init__(self):
         self.access_rules = {
-            # Devadan is restricted, but students ARE allowed
+
+            "KNS": {
+                "access_type": AccessLevel.CAMPUS_HOURS
+            },
+
+            "Block 1": {
+                "access_type": AccessLevel.COLLEGE_HOURS
+            },
+
+            "Block 2": {
+                "access_type": AccessLevel.COLLEGE_HOURS
+            },
+
+            "Block 3": {
+                "access_type": AccessLevel.COLLEGE_HOURS
+            },
+
+            "Block 4": {
+                "access_type": AccessLevel.COLLEGE_HOURS
+            },
+
+            "Block 5": {
+                "access_type": AccessLevel.COLLEGE_HOURS
+            },
+
+            "Block 6": {
+                "access_type": AccessLevel.COLLEGE_HOURS
+            },
+
+            "Architecture Block": {
+                "access_type": AccessLevel.COLLEGE_HOURS
+            },
+
+            "PU College": {
+                "access_type": AccessLevel.COLLEGE_HOURS
+            },
+
+            "Saint Kuriakose Elias Chapel": {
+                "access_type": AccessLevel.COLLEGE_HOURS
+            },
+
+            "Christ Hall": {
+                "access_type": AccessLevel.CAMPUS_HOURS
+            },
+
             "Devadan Hall": {
-                "access_level": AccessLevel.RESTRICTED,
-                "allowed_roles": [
-                    UserRole.STUDENT,
-                    UserRole.STAFF,
-                    UserRole.HOSTELLER,
-                    UserRole.ADMIN,
-                    UserRole.FACULTY,
-                ],
+                "access_type": AccessLevel.CAMPUS_HOURS
+            },  
+
+            "MBA Canteen": {
+                "access_type": AccessLevel.CAMPUS_HOURS
             },
 
-            # Back Ground stays staff-only
+            "Juice World": {
+                "access_type": AccessLevel.CAMPUS_HOURS
+            },
+
+            "Front Ground": {
+                "access_type": AccessLevel.CAMPUS_HOURS
+            },
+
             "Back Ground": {
-                "access_level": AccessLevel.STAFF_ONLY,
-                "allowed_roles": [UserRole.STAFF, UserRole.ADMIN],
+                "access_type": AccessLevel.COLLEGE_HOURS
             },
 
-            # add more rules as needed...
+            "Open Auditorium": {
+                "access_type": AccessLevel.CAMPUS_HOURS
+            }
         }
 
-    def check_access(self, location, user_role, current_time=None):
+    def check_access(self, location, current_time=None):
+
         if current_time is None:
             current_time = datetime.now()
 
         if location not in self.access_rules:
-            return True, "Public"
+            return {
+                "is_open": True,
+                "message": "Open",
+                "access_type": "always_open"
+            }
 
         rule = self.access_rules[location]
-        if user_role not in rule["allowed_roles"]:
-            return False, "Not allowed"
 
-        return True, "OK"
+        access_type = rule["access_type"]
+
+        current_hour = current_time.hour + (current_time.minute / 60)
+
+        is_open = True
+        message = "Open"
+
+        if access_type == AccessLevel.COLLEGE_HOURS:
+            if not (8.5 <= current_hour <= 17):
+                is_open = False
+                message = "Currently outside college hours"
+
+        elif access_type == AccessLevel.CAMPUS_HOURS:
+            if not (7 <= current_hour <= 21.5):
+                is_open = False
+                message = "Currently outside campus hours"
+
+        return {
+            "is_open": is_open,
+            "message": message,
+            "access_type": access_type.value
+        }
 
 
 # =========================
@@ -174,7 +248,20 @@ def create_graph_with_access_control():
 
     for u, v in edges:
         dist = haversine(node_coords[u], node_coords[v])
-        G.add_edge(u, v, weight=dist)
+
+        penalty = 1.0
+
+        if (
+            G.nodes[u].get("zone") == "back"
+            or G.nodes[v].get("zone") == "back"
+        ):
+            penalty = 1.8
+
+        G.add_edge(
+            u,
+            v,
+            weight=dist * penalty
+        )
 
     # --- Snap isolated nodes ---
     print("\nSnapping isolated POIs...")
@@ -224,12 +311,8 @@ def reconstruct_path(came_from, cur):
 def get_path(G, start, end):
     if start not in G or end not in G:
         return None
-
+    
     WG = G.copy()
-    if start != "Back Ground" and end != "Back Ground":
-        for n in list(WG.nodes()):
-            if WG.nodes[n].get("zone") == "back":
-                WG.remove_node(n)
 
     open_set = PriorityQueue()
     open_set.put((0, start))
@@ -268,24 +351,32 @@ def get_path(G, start, end):
 #   ACCESS-AWARE PATH
 # =========================
 
-def find_accessible_path(G, AC, start, end, user_role, current_time=None):
+def find_accessible_path(G, AC, start, end, current_time=None):
+
     if current_time is None:
         current_time = datetime.now()
 
-    ok_start, msg_s = AC.check_access(start, user_role, current_time)
-    if not ok_start:
-        return None, f"Start blocked: {msg_s}"
-
-    ok_end, msg_e = AC.check_access(end, user_role, current_time)
-    if not ok_end:
-        return None, f"Destination blocked: {msg_e}"
-
-    allowed = [n for n in G.nodes if AC.check_access(n, user_role, current_time)[0]]
-    subG = G.subgraph(allowed)
-
     try:
-        path = nx.shortest_path(subG, start, end, weight="weight")
-        dist = nx.shortest_path_length(subG, start, end, weight="weight")
-        return path, f"OK ({dist:.2f}m)"
+        path = nx.shortest_path(G, start, end, weight="weight")
+
+        dist = nx.shortest_path_length(
+            G,
+            start,
+            end,
+            weight="weight"
+        )
+
+        destination_status = AC.check_access(
+            end,
+            current_time
+        )
+
+        return {
+            "path": path,
+            "distance": round(dist, 2),
+            "destination_status": destination_status
+        }
+
     except Exception:
-        return None, "No allowed path"
+        return None
+    
