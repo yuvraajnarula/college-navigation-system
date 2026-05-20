@@ -1,3 +1,5 @@
+from tracemalloc import start
+
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 from typing import List, Optional
@@ -5,12 +7,15 @@ import csv
 import os
 from app.api.deps import get_current_user
 from app.services.routing_engine import get_routing_engine
-from app.api.graph import create_graph_with_access_control, find_accessible_path, UserRole as GraphUserRole
-from app.schemas.User import UserRole
+from app.api.graph import (
+    create_graph_with_access_control,
+    find_accessible_path,
+)
 from pathlib import Path
 import traceback
 
 router = APIRouter(prefix="/locations", tags=["Locations"])
+
 
 class LocationPoint(BaseModel):
     wkt: str
@@ -20,29 +25,35 @@ class LocationPoint(BaseModel):
     longitude: float
     latitude: float
 
+
 class LocationLine(BaseModel):
     wkt: str
     name: str
     description: Optional[str] = None
     type: str = "line"
 
+
 class LocationResponse(BaseModel):
     points: List[LocationPoint]
     lines: List[LocationLine]
 
+
 class RouteRequest(BaseModel):
     start: str
     end: str
+
 
 class RouteSegment(BaseModel):
     from_node: str
     to_node: str
     distance_m: float
 
+
 class RouteCoordinate(BaseModel):
     id: str
     longitude: float
     latitude: float
+
 
 class RouteResponse(BaseModel):
     success: bool
@@ -50,264 +61,363 @@ class RouteResponse(BaseModel):
     coordinates: Optional[List[RouteCoordinate]] = None
     distance_m: Optional[float] = None
     segments: Optional[List[RouteSegment]] = None
+    destination_status: Optional[dict] = None
     message: str
     error: Optional[str] = None
 
+
 def is_actual_place(name: str) -> bool:
     """Check if the location name is an actual place (not waypoint or way)"""
+
     name_lower = name.lower()
-    
-    # Filter out waypoints and ways
-    excluded_keywords = ['waypoint', 'way ', 'path']
-    
+
+    excluded_keywords = ["waypoint", "way ", "path"]
+
     for keyword in excluded_keywords:
         if keyword in name_lower:
             return False
-    
-    # Also exclude if name is just "Waypoint X" or "Way X"
-    if name_lower.startswith('waypoint') or name_lower.startswith('way '):
+
+    if name_lower.startswith("waypoint") or name_lower.startswith("way "):
         return False
-    
+
     return True
+
 
 def parse_wkt_coordinates(wkt: str):
     """Parse coordinates from WKT string for points"""
-    if wkt.startswith('POINT'):
-        # Extract coordinates from POINT (lon lat) format
+
+    if wkt.startswith("POINT"):
+
         import re
-        match = re.match(r'POINT\s*\(\s*([\d.]+)\s+([\d.]+)\s*\)', wkt)
+
+        match = re.match(
+            r"POINT\s*\(\s*([\d.]+)\s+([\d.]+)\s*\)",
+            wkt
+        )
+
         if match:
             return float(match[1]), float(match[2])
+
     return None, None
 
+
 def parse_csv_file():
-    """Parse the CSV file and separate points and lines, filtering out waypoints"""
+    """Parse the CSV file and separate points and lines"""
+
     current_dir = os.path.dirname(__file__)
-    csv_file_path = os.path.join(current_dir, "..", "..", "..", "..", "Main_Map_csv.csv")
+
+    csv_file_path = os.path.join(
+        current_dir,
+        "..",
+        "..",
+        "..",
+        "..",
+        "Main_Map_csv.csv"
+    )
+
     csv_file_path = os.path.abspath(csv_file_path)
+
     print(csv_file_path)
+
     if not os.path.exists(csv_file_path):
         raise HTTPException(status_code=404, detail="CSV file not found")
-    
+
     points = []
     lines = []
-    
+
     try:
-        with open(csv_file_path, 'r', encoding='utf-8') as file:
+
+        with open(csv_file_path, "r", encoding="utf-8") as file:
+
             csv_reader = csv.DictReader(file)
-            
+
             for row in csv_reader:
-                wkt = row.get('WKT', '').strip()
-                name = row.get('name', '').strip()
-                description = row.get('description', '').strip()
-                
+
+                wkt = row.get("WKT", "").strip()
+                name = row.get("name", "").strip()
+                description = row.get("description", "").strip()
+
                 if not wkt or not name:
                     continue
-                
-                # Skip if it's a waypoint or way
+
                 if not is_actual_place(name):
                     continue
-                
-                # Determine if it's a point or line based on WKT format
-                if wkt.startswith('POINT'):
+
+                if wkt.startswith("POINT"):
+
                     lon, lat = parse_wkt_coordinates(wkt)
+
                     if lon is not None and lat is not None:
-                        points.append(LocationPoint(
-                            wkt=wkt,
-                            name=name,
-                            description=description if description else None,
-                            longitude=lon,
-                            latitude=lat
-                        ))
-                elif wkt.startswith('LINESTRING'):
-                    # For now, we'll keep actual named paths if needed
-                    # But typically we want to filter these out too for routing
-                    if is_actual_place(name):  # Only keep if it's an actual named path
-                        lines.append(LocationLine(
-                            wkt=wkt,
-                            name=name,
-                            description=description if description else None
-                        ))
-        
+
+                        points.append(
+                            LocationPoint(
+                                wkt=wkt,
+                                name=name,
+                                description=description if description else None,
+                                longitude=lon,
+                                latitude=lat
+                            )
+                        )
+
+                elif wkt.startswith("LINESTRING"):
+
+                    if is_actual_place(name):
+
+                        lines.append(
+                            LocationLine(
+                                wkt=wkt,
+                                name=name,
+                                description=description if description else None
+                            )
+                        )
+
         return points, lines
-        
+
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error reading CSV file: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error reading CSV file: {str(e)}"
+        )
+
 
 @router.get("", response_model=LocationResponse)
-async def get_locations(current_user = Depends(get_current_user)):
-    """
-    Fetch all actual locations from the CSV file (excluding waypoints and ways)
-    Returns both points and lines separately
-    """
+async def get_locations(current_user=Depends(get_current_user)):
+
     try:
+
         points, lines = parse_csv_file()
-        
+
         return LocationResponse(
             points=points,
             lines=lines
         )
-        
+
     except HTTPException:
         raise
+
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Internal server error: {str(e)}"
+        )
+
 
 @router.get("/points")
-async def get_points(current_user = Depends(get_current_user)):
-    """Get only actual point locations (excluding waypoints)"""
+async def get_points(current_user=Depends(get_current_user)):
+
     try:
+
         points, _ = parse_csv_file()
+
         return {"points": points}
+
     except HTTPException:
         raise
+
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Internal server error: {str(e)}"
+        )
+
 
 @router.get("/lines")
-async def get_lines(current_user = Depends(get_current_user)):
-    """Get only line locations (paths) - filtered to actual named paths"""
+async def get_lines(current_user=Depends(get_current_user)):
+
     try:
+
         _, lines = parse_csv_file()
+
         return {"lines": lines}
+
     except HTTPException:
         raise
+
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Internal server error: {str(e)}"
+        )
+
 
 @router.get("/search/{name}")
-async def search_location(name: str, current_user = Depends(get_current_user)):
-    """Search actual locations by name (excluding waypoints)"""
+async def search_location(
+    name: str,
+    current_user=Depends(get_current_user)
+):
+
     try:
+
         points, lines = parse_csv_file()
-        
-        # Search in points
-        found_points = [point for point in points if name.lower() in point.name.lower()]
-        
-        # Search in lines
-        found_lines = [line for line in lines if name.lower() in line.name.lower()]
-        
+
+        found_points = [
+            point for point in points
+            if name.lower() in point.name.lower()
+        ]
+
+        found_lines = [
+            line for line in lines
+            if name.lower() in line.name.lower()
+        ]
+
         return {
             "points": found_points,
             "lines": found_lines
         }
-        
+
     except HTTPException:
         raise
+
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Internal server error: {str(e)}"
+        )
+
 
 @router.get("/routing-points")
-async def get_routing_points(current_user = Depends(get_current_user)):
-    """
-    Get only the actual places that can be used as start/end points for routing
-    This excludes all waypoints and paths, keeping only meaningful destinations
-    """
+async def get_routing_points(
+    current_user=Depends(get_current_user)
+):
+
     try:
+
         points, _ = parse_csv_file()
-        
-        # Further filter to ensure we only return meaningful routing destinations
+
         routing_points = []
+
         for point in points:
-            # You can add additional filtering logic here if needed
             routing_points.append(point)
-        
+
         return {"points": routing_points}
-        
+
     except HTTPException:
         raise
+
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Internal server error: {str(e)}"
+        )
+
 
 @router.post("/findPath")
 async def find_path_debug(
     route_request: RouteRequest,
-    current_user = Depends(get_current_user)
+    current_user=Depends(get_current_user)
 ):
+
     try:
-        print(f"🔍 Received request: {route_request.start} -> {route_request.end}")
-        
-        # Test if graph creation works
+
+        print(
+            f"🔍 Received request: "
+            f"{route_request.start} -> {route_request.end}"
+        )
+
         print("🔄 Creating graph...")
+
         G, node_coords, AC = create_graph_with_access_control()
+
         print(f"✅ Graph created with {len(G.nodes)} nodes")
-        
-        # Check if start and end exist
+
         if route_request.start not in G.nodes:
+
             return RouteResponse(
-                success=False, 
+                success=False,
                 message="Location not found",
                 error=f"Start location '{route_request.start}' not found"
             )
-        
+
         if route_request.end not in G.nodes:
+
             return RouteResponse(
-                success=False, 
+                success=False,
                 message="Location not found",
                 error=f"End location '{route_request.end}' not found"
             )
-        
-        # Convert user role to graph role
-        # Assuming current_user has a role attribute
-        user_role = getattr(current_user, 'role', UserRole.VISITOR)
-        graph_role = GraphUserRole[user_role.name]
-        
-        print(f"🔍 Finding path: {route_request.start} -> {route_request.end}")
-        path, status_msg = find_accessible_path(
-            G, 
-            AC, 
-            route_request.start, 
-            route_request.end,
-            graph_role
+
+        print(
+            f"🔍 Finding path: "
+            f"{route_request.start} -> {route_request.end}"
         )
-        
-        if path is None:
+
+        result = find_accessible_path(
+            G,
+            AC,
+            route_request.start,
+            route_request.end
+        )
+
+        if result is None:
+
             return RouteResponse(
-                success=False, 
-                message=status_msg
+                success=False,
+                message="No path found"
             )
-        
+
+        path = result["path"]
+
         print(f"✅ Path found with {len(path)} nodes")
-        
-        # Calculate total distance and create coordinates
+
         total_distance = 0
         coordinates = []
         segments = []
-        
+
         for i, node in enumerate(path):
+
             coord = node_coords.get(node)
+
             if coord:
-                coordinates.append(RouteCoordinate(
-                    id=node,
-                    longitude=coord[0],
-                    latitude=coord[1]
-                ))
-            
+
+                coordinates.append(
+                    RouteCoordinate(
+                        id=node,
+                        longitude=coord[0],
+                        latitude=coord[1]
+                    )
+                )
+
             if i < len(path) - 1:
+
                 next_node = path[i + 1]
+
                 if G.has_edge(node, next_node):
-                    distance = G[node][next_node]['weight']
+
+                    distance = G[node][next_node]["weight"]
+
                     total_distance += distance
-                    segments.append(RouteSegment(
-                        from_node=node,
-                        to_node=next_node,
-                        distance_m=round(distance, 2)
-                    ))
-        
+
+                    segments.append(
+                        RouteSegment(
+                            from_node=node,
+                            to_node=next_node,
+                            distance_m=round(distance, 2)
+                        )
+                    )
+
         return RouteResponse(
             success=True,
             path=path,
             coordinates=coordinates,
             distance_m=round(total_distance, 2),
             segments=segments,
-            message=f"Path found with {len(path)} nodes, total distance: {round(total_distance, 2)}m"
+            destination_status=result["destination_status"],
+            message=(
+                f"Path found with {len(path)} nodes, "
+                f"total distance: {round(total_distance, 2)}m"
+            ),
+            error=None
         )
-        
+
     except Exception as e:
+
         print(f"❌ Error: {str(e)}")
+
         traceback.print_exc()
+
         return RouteResponse(
             success=False,
             message="Internal server error",
             error=str(e)
         )
+    

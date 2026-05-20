@@ -43,11 +43,8 @@ BACK_REGION = {
 # =========================
 
 class AccessLevel(Enum):
-    PUBLIC = "public"
-    RESTRICTED = "restricted"
+    ALWAYS_OPEN = "always_open"
     TIME_BASED = "time_based"
-    STAFF_ONLY = "staff_only"
-
 
 class UserRole(Enum):
     VISITOR = "visitor"
@@ -61,176 +58,256 @@ class UserRole(Enum):
 class AccessController:
     def __init__(self):
         self.access_rules = {
-            # Administrative/Staff Areas - Restricted
-            "Mba Canteen": {
-                "access_level": AccessLevel.STAFF_ONLY,
-                "allowed_roles": [UserRole.STAFF, UserRole.FACULTY, UserRole.ADMIN],
-                "description": "Staff dining area"
-            },
-            "Architecture Block": {
-                "access_level": AccessLevel.RESTRICTED,
-                "allowed_roles": [UserRole.STUDENT, UserRole.STAFF, UserRole.FACULTY, UserRole.ADMIN],
-                "description": "Specialized academic building - requires student ID"
-            },
-            "Christ Hall": {
-                "access_level": AccessLevel.RESTRICTED,
-                "allowed_roles": [UserRole.STAFF, UserRole.FACULTY, UserRole.ADMIN],
-                "description": "Event venue - requires authorization"
-            },
-            "Devadan Hall": {
-                "access_level": AccessLevel.RESTRICTED,
-                "allowed_roles": [UserRole.STAFF, UserRole.HOSTELLER, UserRole.FACULTY, UserRole.ADMIN],
-                "description": "Event venue - requires authorization"
-            },
-            "Saint Kuriakose Elias Chapel": {
+
+            # =========================
+            # CAMPUS HOURS
+            # 7:00 AM - 9:30 PM
+            # =========================
+
+            "Kns": {
                 "access_level": AccessLevel.TIME_BASED,
-                "allowed_roles": [
-                    UserRole.VISITOR, UserRole.STUDENT,
-                    UserRole.STAFF, UserRole.FACULTY, UserRole.ADMIN
-                ],
-                "time_restrictions": {"start": time(6, 0), "end": time(20, 0)},
-                "description": "Open during prayer hours (6 AM - 8 PM)"
+                "time_restrictions": {
+                    "start": time(7, 0),
+                    "end": time(21, 30)
+                },
+                "description": "Open during campus hours"
             },
 
-            # Infrastructure - Restricted
-            "Car Parking": {
-                "access_level": AccessLevel.RESTRICTED,
-                "allowed_roles": [UserRole.STAFF, UserRole.FACULTY, UserRole.ADMIN],
-                "description": "Staff parking area"
-            },
-            "Ev Charging Points 4 Wheeler": {
-                "access_level": AccessLevel.RESTRICTED,
-                "allowed_roles": [UserRole.STAFF, UserRole.FACULTY, UserRole.ADMIN],
-                "description": "Requires vehicle registration"
-            },
-            "Ev Charging Points 2 Wheelers": {
-                "access_level": AccessLevel.RESTRICTED,
-                "allowed_roles": [
-                    UserRole.STUDENT, UserRole.STAFF,
-                    UserRole.FACULTY, UserRole.ADMIN
-                ],
-                "description": "Requires student/staff ID"
-            },
-            "Back Ground": {
-                "access_level": AccessLevel.STAFF_ONLY,
-                "allowed_roles": [UserRole.STAFF, UserRole.ADMIN],
-                "description": "Maintenance area"
+            "Christ Hall": {
+                "access_level": AccessLevel.TIME_BASED,
+                "time_restrictions": {
+                    "start": time(7, 0),
+                    "end": time(21, 30)
+                },
+                "description": "Open during campus hours"
             },
 
-            # Academic Buildings - Time-based
+            "Devadan Hall": {
+                "access_level": AccessLevel.TIME_BASED,
+                "time_restrictions": {
+                    "start": time(7, 0),
+                    "end": time(21, 30)
+                },
+                "description": "Open during campus hours"
+            },
+
+            "Mba Canteen": {
+                "access_level": AccessLevel.TIME_BASED,
+                "time_restrictions": {
+                    "start": time(7, 0),
+                    "end": time(21, 30)
+                },
+                "description": "Open during campus hours"
+            },
+
+            "Juice World": {
+                "access_level": AccessLevel.TIME_BASED,
+                "time_restrictions": {
+                    "start": time(7, 0),
+                    "end": time(21, 30)
+                },
+                "description": "Open during campus hours"
+            },
+
+            "Front Ground": {
+                "access_level": AccessLevel.TIME_BASED,
+                "time_restrictions": {
+                    "start": time(7, 0),
+                    "end": time(21, 30)
+                },
+                "description": "Open during campus hours"
+            },
+
+            "Open Auditorium": {
+                "access_level": AccessLevel.TIME_BASED,
+                "time_restrictions": {
+                    "start": time(7, 0),
+                    "end": time(21, 30)
+                },
+                "description": "Open during campus hours"
+            },
+
+            # =========================
+            # COLLEGE HOURS
+            # 8:30 AM - 5:00 PM
+            # =========================
+
             "Block 1": {
                 "access_level": AccessLevel.TIME_BASED,
-                "allowed_roles": [
-                    UserRole.STUDENT, UserRole.STAFF,
-                    UserRole.FACULTY, UserRole.ADMIN
-                ],
-                "time_restrictions": {"start": time(7, 0), "end": time(22, 0)},
-                "description": "Open during academic hours (7 AM - 10 PM)"
+                "time_restrictions": {
+                    "start": time(8, 30),
+                    "end": time(17, 0)
+                },
+                "description": "Open during college hours"
             },
+
             "Block 2": {
                 "access_level": AccessLevel.TIME_BASED,
-                "allowed_roles": [
-                    UserRole.STUDENT, UserRole.STAFF,
-                    UserRole.FACULTY, UserRole.ADMIN
-                ],
-                "time_restrictions": {"start": time(7, 0), "end": time(22, 0)},
-                "description": "Open during academic hours (7 AM - 10 PM)"
+                "time_restrictions": {
+                    "start": time(8, 30),
+                    "end": time(17, 0)
+                },
+                "description": "Open during college hours"
             },
+
             "Block 3": {
                 "access_level": AccessLevel.TIME_BASED,
-                "allowed_roles": [
-                    UserRole.STUDENT, UserRole.STAFF,
-                    UserRole.FACULTY, UserRole.ADMIN
-                ],
-                "time_restrictions": {"start": time(7, 0), "end": time(22, 0)},
-                "description": "Open during academic hours (7 AM - 10 PM)"
+                "time_restrictions": {
+                    "start": time(8, 30),
+                    "end": time(17, 0)
+                },
+                "description": "Open during college hours"
             },
+
             "Block 4": {
                 "access_level": AccessLevel.TIME_BASED,
-                "allowed_roles": [
-                    UserRole.STUDENT, UserRole.STAFF,
-                    UserRole.FACULTY, UserRole.ADMIN
-                ],
-                "time_restrictions": {"start": time(7, 0), "end": time(22, 0)},
-                "description": "Open during academic hours (7 AM - 10 PM)"
+                "time_restrictions": {
+                    "start": time(8, 30),
+                    "end": time(17, 0)
+                },
+                "description": "Open during college hours"
             },
+
             "Block 5": {
                 "access_level": AccessLevel.TIME_BASED,
-                "allowed_roles": [
-                    UserRole.STUDENT, UserRole.STAFF,
-                    UserRole.FACULTY, UserRole.ADMIN
-                ],
-                "time_restrictions": {"start": time(7, 0), "end": time(22, 0)},
-                "description": "Open during academic hours (7 AM - 10 PM)"
+                "time_restrictions": {
+                    "start": time(8, 30),
+                    "end": time(17, 0)
+                },
+                "description": "Open during college hours"
             },
+
             "Block 6": {
                 "access_level": AccessLevel.TIME_BASED,
-                "allowed_roles": [
-                    UserRole.STUDENT, UserRole.STAFF,
-                    UserRole.FACULTY, UserRole.ADMIN
-                ],
-                "time_restrictions": {"start": time(7, 0), "end": time(22, 0)},
-                "description": "Open during academic hours (7 AM - 10 PM)"
+                "time_restrictions": {
+                    "start": time(8, 30),
+                    "end": time(17, 0)
+                },
+                "description": "Open during college hours"
             },
-            "Pu College": {
-                "access_level": AccessLevel.RESTRICTED,
-                "allowed_roles": [UserRole.STAFF, UserRole.FACULTY, UserRole.ADMIN],
-                "time_restrictions": {"start": time(8, 0), "end": time(17, 0)},
-                "description": "Open during college hours (8 AM - 5 PM)"
+
+            "Architecture Block": {
+                "access_level": AccessLevel.TIME_BASED,
+                "time_restrictions": {
+                    "start": time(8, 30),
+                    "end": time(17, 0)
+                },
+                "description": "Open during college hours"
+            },
+
+            "PU College": {
+                "access_level": AccessLevel.TIME_BASED,
+                "time_restrictions": {
+                    "start": time(8, 30),
+                    "end": time(17, 0)
+                },
+                "description": "Open during college hours"
+            },
+
+            "Saint Kuriakose Elias Chapel": {
+                "access_level": AccessLevel.TIME_BASED,
+                "time_restrictions": {
+                    "start": time(8, 30),
+                    "end": time(17, 0)
+                },
+                "description": "Open during college hours"
+            },
+
+            "Back Ground": {
+                "access_level": AccessLevel.TIME_BASED,
+                "time_restrictions": {
+                    "start": time(8, 30),
+                    "end": time(17, 0)
+                },
+                "description": "Open during college hours"
+            },
+
+            # =========================
+            # ALWAYS OPEN
+            # =========================
+
+            "Entry Gate 1": {
+                "access_level": AccessLevel.ALWAYS_OPEN,
+                "description": "Always open"
+            },
+
+            "Entry Gate 2": {
+                "access_level": AccessLevel.ALWAYS_OPEN,
+                "description": "Always open"
+            },
+
+            "Student Square": {
+                "access_level": AccessLevel.ALWAYS_OPEN,
+                "description": "Always open"
+            },
+
+            "Two Wheeler Parking": {
+                "access_level": AccessLevel.ALWAYS_OPEN,
+                "description": "Always open"
+            },
+
+            "Car Parking": {
+                "access_level": AccessLevel.ALWAYS_OPEN,
+                "description": "Always open"
+            },
+
+            "EV Charging Points 2 Wheelers": {
+                "access_level": AccessLevel.ALWAYS_OPEN,
+                "description": "Always open"
+            },
+
+            "EV Charging Points 4 Wheeler": {
+                "access_level": AccessLevel.ALWAYS_OPEN,
+                "description": "Always open"
             }
         }
+        
 
     def check_access(
         self,
         location: str,
-        user_role: UserRole,
         current_time: datetime = None
-    ) -> Tuple[bool, str]:
-        """
-        Check if a user has access to a location
-        Returns (has_access, reason)
-        """
+    ):
+
         if current_time is None:
             current_time = datetime.now()
 
         if location not in self.access_rules:
-            return True, "Public access"
+            return {
+                "is_open": True,
+                "message": "Open",
+                "access_type": "always_open"
+            }
 
         rule = self.access_rules[location]
+
+        current_hour = (
+            current_time.hour +
+            current_time.minute / 60
+        )
+
         access_level = rule["access_level"]
-        allowed_roles = rule["allowed_roles"]
 
-        if user_role not in allowed_roles:
-            return False, f"Access denied: {rule['description']}"
+        is_open = True
+        message = "Open"
 
-        '''
-        if access_level == AccessLevel.TIME_BASED and "time_restrictions" in rule:
-            current_time_only = current_time.time()
+        if access_level == AccessLevel.TIME_BASED:
+
             start_time = rule["time_restrictions"]["start"]
             end_time = rule["time_restrictions"]["end"]
 
-            if not (start_time <= current_time_only <= end_time):
-                return False, f"Access denied: {rule['description']}" 
+            start_hour = start_time.hour + start_time.minute / 60
+            end_hour = end_time.hour + end_time.minute / 60
 
-        '''
+            if not (start_hour <= current_hour <= end_hour):
+                is_open = False
+                message = rule["description"]
 
-        return True, "Access granted"
-        
-
-    def get_accessible_nodes(
-        self,
-        user_role: UserRole,
-        current_time: datetime = None
-    ) -> Set[str]:
-        """Get all nodes that are accessible to a user"""
-        accessible = set()
-
-        for location in self.access_rules:
-            has_access, _ = self.check_access(location, user_role, current_time)
-            if has_access:
-                accessible.add(location)
-
-        return accessible
+        return {
+            "is_open": is_open,
+            "message": message,
+            "access_type": access_level.value
+        }
 
 
 # =========================
@@ -318,7 +395,7 @@ def create_graph_with_access_control():
         is_restricted = name in access_controller.access_rules
         access_level = access_controller.access_rules.get(
             name, {}
-        ).get("access_level", AccessLevel.PUBLIC)
+        ).get("access_level", AccessLevel.ALWAYS_OPEN)
 
         zone = "back" if name in BACK_REGION else "main"
 
@@ -382,55 +459,47 @@ def create_graph_with_access_control():
 #  Access-aware shortest path
 # =========================
 
-def find_accessible_path(
-    G: nx.Graph,
-    access_controller: AccessController,
-    start: str,
-    end: str,
-    user_role: UserRole,
-    current_time: datetime = None
-):
-    """
-    Find the shortest path considering access restrictions.
-    Also respects zone logic implicitly via G structure.
-    """
-    import networkx as nx
+def find_accessible_path(G, AC, start, end, current_time=None):
 
     if current_time is None:
         current_time = datetime.now()
 
-    # Check if start and end points are accessible
-    start_access, start_reason = access_controller.check_access(start, user_role, current_time)
-    end_access, end_reason = access_controller.check_access(end, user_role, current_time)
-
-    if not start_access:
-        return None, f"Cannot start from {start}: {start_reason}"
-
-    if not end_access:
-        return None, f"Cannot reach {end}: {end_reason}"
-
-    # Create a subgraph with only accessible nodes
-    accessible_nodes = []
-    for node in G.nodes():
-        has_access, _ = access_controller.check_access(node, user_role, current_time)
-        if has_access:
-            accessible_nodes.append(node)
-
-    accessible_graph = G.subgraph(accessible_nodes)
-
     try:
-        path = nx.shortest_path(accessible_graph, start, end, weight='weight')
-        total_distance = nx.shortest_path_length(accessible_graph, start, end, weight='weight')
-        return path, f"Path found (Distance: {total_distance:.2f}m)"
-    except nx.NetworkXNoPath:
-        return None, "No accessible path found between the locations"
+
+        path = nx.shortest_path(
+            G,
+            start,
+            end,
+            weight="weight"
+        )
+
+        dist = nx.shortest_path_length(
+            G,
+            start,
+            end,
+            weight="weight"
+        )
+
+        destination_status = AC.check_access(
+            end,
+            current_time
+        )
+
+        return {
+            "path": path,
+            "distance": round(dist, 2),
+            "destination_status": destination_status
+        }
+
+    except Exception:
+        return None
 
 
 # =========================
 #  Visualization (still here if you want)
 # =========================
 
-def visualize_graph_with_access(G, access_controller, user_role=UserRole.VISITOR, current_time=None):
+def visualize_graph_with_access(G, access_controller, current_time=None):
     if current_time is None:
         current_time = datetime.now()
 
@@ -441,7 +510,8 @@ def visualize_graph_with_access(G, access_controller, user_role=UserRole.VISITOR
     inaccessible_nodes = []
 
     for node in G.nodes():
-        has_access, _ = access_controller.check_access(node, user_role, current_time)
+        status = access_controller.check_access(node, current_time)
+        has_access = status["is_open"]
         if has_access:
             if node in access_controller.access_rules:
                 restricted_nodes.append(node)
@@ -482,14 +552,14 @@ def visualize_graph_with_access(G, access_controller, user_role=UserRole.VISITOR
         font_size=8, font_weight='bold'
     )
 
-    plt.title(f"Campus Navigation Graph - Access View ({user_role.value.title()})", fontsize=18)
+    plt.title(f"Campus Navigation Graph - Access View ", fontsize=18)
     plt.xlabel("Longitude")
     plt.ylabel("Latitude")
     plt.legend()
     plt.grid(True)
     plt.axis('equal')
     plt.tight_layout()
-    plt.savefig(f"Campus_Map_Access_{user_role.value}.png", dpi=300, bbox_inches='tight')
+    plt.savefig("Campus_Map_Access.png", dpi=300, bbox_inches='tight')
     plt.show()
 
 from queue import PriorityQueue
