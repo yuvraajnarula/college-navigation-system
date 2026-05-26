@@ -17,6 +17,8 @@ import math
 
 from math import radians, sin, cos, sqrt, asin
 
+OFF_ROUTE_THRESHOLD_METERS = 20
+
 router = APIRouter(prefix="/locations", tags=["Locations"])
 
 
@@ -93,6 +95,7 @@ class RouteCoordinateInput(BaseModel):
 class DeviationCheckRequest(BaseModel):
     latitude: float
     longitude: float
+    destination: str
     route_coordinates: List[RouteCoordinateInput]
 
 
@@ -102,6 +105,10 @@ class LiveLocationResponse(BaseModel):
     snapped_longitude: float
     is_off_route: bool
     distance_from_route_m: float
+
+    rerouted: bool = False
+    new_path: Optional[List[str]] = None
+    new_coordinates: Optional[List[RouteCoordinate]] = None
 
 
 def is_actual_place(name: str) -> bool:
@@ -508,14 +515,52 @@ async def live_location_update(
             if dist < min_route_distance:
                 min_route_distance = dist
 
-        OFF_ROUTE_THRESHOLD = 20
+        is_off_route = min_route_distance > OFF_ROUTE_THRESHOLD_METERS
+
+        rerouted = False
+        new_path = None
+        new_coordinates = None
+
+        if is_off_route:
+
+            reroute_result = find_accessible_path(
+                G,
+                AC,
+                nearest_node[0],
+                request.destination
+            )
+
+            if reroute_result is not None:
+
+                rerouted = True
+                new_path = reroute_result["path"]
+
+                new_coordinates = []
+
+                for node in new_path:
+
+                    coord = node_coords.get(node)
+
+                    if coord:
+
+                        new_coordinates.append(
+                            RouteCoordinate(
+                                id=node,
+                                longitude=coord[0],
+                                latitude=coord[1]
+                            )
+                        )
 
         return LiveLocationResponse(
             nearest_node=nearest_node[0],
             snapped_latitude=nearest_node[1],
             snapped_longitude=nearest_node[2],
-            is_off_route=min_route_distance > OFF_ROUTE_THRESHOLD,
-            distance_from_route_m=round(min_route_distance, 2)
+            is_off_route=is_off_route,
+            distance_from_route_m=round(min_route_distance, 2),
+
+            rerouted=rerouted,
+            new_path=new_path,
+            new_coordinates=new_coordinates
         )
 
     except Exception as e:
