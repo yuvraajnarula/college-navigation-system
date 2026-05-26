@@ -257,7 +257,7 @@ export default api;
 export { findPath, getQR, health, login, logout, me, register, updateLocation };
 
 export async function liveLocationUpdate(payload) {
-  const token = localStorage.getItem("token");
+  const token = localStorage.getItem("auth_token");
 
   const response = await fetch(
     "http://127.0.0.1:8000/api/v1/locations/live-location-update",
