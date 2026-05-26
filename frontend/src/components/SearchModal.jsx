@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import api from "../utils/axios.config";
+import "./theme.css";
 
 export default function SearchModal({ isOpen, onClose, onNavigate }) {
   const [from, setFrom] = useState("");
@@ -7,169 +8,206 @@ export default function SearchModal({ isOpen, onClose, onNavigate }) {
   const [locations, setLocations] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [activeField, setActiveField] = useState(null);
+  const overlayRef = useRef(null);
 
-  // Fetch locations from backend when modal opens
   useEffect(() => {
     if (isOpen) {
+      setFrom(""); setTo(""); setError(""); setActiveField("from");
       fetchLocations();
     }
   }, [isOpen]);
 
   const fetchLocations = async () => {
     try {
-      setLoading(true);
-      setError("");
-      const response = await api.get("/api/v1/locations/routing-points/");
-      setLocations(response.data.points || []);
-    } catch (err) {
-      setError("Failed to load locations");
-      console.error("Error fetching locations:", err);
+      setLoading(true); setError("");
+      const res = await api.get("/api/v1/locations/routing-points/");
+      setLocations(res.data.points || []);
+    } catch {
+      setError("Couldn't load locations. Tap to retry.");
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSelectFrom = (loc) => {
-    setFrom(loc);
-  };
+  const filteredFrom = locations.filter(l => l.name.toLowerCase().includes(from.toLowerCase()) && l.name !== from);
+  const filteredTo   = locations.filter(l => l.name.toLowerCase().includes(to.toLowerCase())   && l.name !== to);
 
-  const handleSelectTo = (loc) => {
-    setTo(loc);
-  };
-
-  // Filter locations based on input
-  const filteredFrom = locations.filter((loc) =>
-    loc.name.toLowerCase().includes(from.toLowerCase()) && loc.name !== from
-  );
-
-  const filteredTo = locations.filter((loc) =>
-    loc.name.toLowerCase().includes(to.toLowerCase()) && loc.name !== to
-  );
-
-  const handleNavigate = async () => {
-    if (!from || !to) {
-      setError("Please select both start and destination");
+  const handleNavigate = () => {
+    if (!from || !to) { setError("Please select both a starting point and destination."); return; }
+    if (from.trim().toLowerCase() === to.trim().toLowerCase()) {
+      setError("Starting point and destination can't be the same location.");
       return;
     }
-
-    try {
-      setLoading(true);
-      setError("");
-      
-      // Pass from and to as strings (location names)
-      onNavigate(from, to);
-      onClose();
-    } catch (err) {
-      setError("Failed to start navigation");
-      console.error("Error starting navigation:", err);
-    } finally {
-      setLoading(false);
-    }
+    onNavigate(from, to);
+    onClose();
   };
 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-5 z-50">
-      <div className="bg-white/10 border border-white/20 backdrop-blur-2xl rounded-2xl p-6 w-full max-w-sm shadow-lg">
-        <h2 className="text-xl font-semibold text-white mb-1">Search Route</h2>
-        <p className="text-white/60 text-sm mb-4">
-          Select starting point and destination
-        </p>
+    <div
+      ref={overlayRef}
+      onClick={(e) => { if (e.target === overlayRef.current) onClose(); }}
+      style={{
+        position: "fixed", inset: 0, zIndex: 50,
+        background: "rgba(10,22,40,0.5)",
+        display: "flex", alignItems: "flex-end",
+        padding: 0,
+      }}
+    >
+      <div style={{
+        width: "100%",
+        background: "var(--bg)",
+        borderRadius: "var(--r-xl) var(--r-xl) 0 0",
+        padding: "1.5rem",
+        border: "1px solid var(--border)",
+        borderBottom: "none",
+        maxHeight: "90dvh",
+        overflowY: "auto",
+      }}>
+        {/* Handle */}
+        <div style={{ width: 36, height: 4, background: "var(--border-mid)", borderRadius: 99, margin: "0 auto 1.25rem" }} />
 
-        {error && (
-          <div className="mb-4 p-3 bg-red-500/20 border border-red-500/30 rounded-xl text-red-200 text-sm">
-            {error}
-            <button
-              onClick={fetchLocations}
-              className="ml-2 underline hover:text-red-100"
-            >
-              Retry
-            </button>
+        {/* Header */}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "1.5rem" }}>
+          <div>
+            <h2 style={{ fontFamily: "var(--font-display)", fontSize: "1.375rem", fontWeight: 800, color: "var(--text-1)", letterSpacing: "-0.02em" }}>
+              Find a route
+            </h2>
+            <p style={{ fontSize: "0.875rem", color: "var(--text-3)", marginTop: "0.25rem" }}>
+              {locations.length > 0 ? `${locations.length} locations available` : "Loading…"}
+            </p>
           </div>
-        )}
-
-        {loading && (
-          <div className="mb-4 p-3 bg-blue-500/20 border border-blue-500/30 rounded-xl text-blue-200 text-sm text-center">
-            Loading locations...
-          </div>
-        )}
-
-        <div className="mb-4 relative">
-          <label className="text-white/70 text-sm mb-1 block">From</label>
-          <input
-            value={from}
-            onChange={(e) => setFrom(e.target.value)}
-            placeholder="Start typing location..."
-            className="w-full p-3 rounded-xl bg-white/10 text-white placeholder-white/50 focus:bg-white/20 focus:outline-none transition"
-          />
-          {from && filteredFrom.length > 0 && (
-            <div className="absolute top-full left-0 mt-1 w-full max-h-40 overflow-y-auto bg-[#1e3a5f]/95 backdrop-blur-lg rounded-xl border border-white/20 shadow-lg z-50">
-              {filteredFrom.map((location) => (
-                <div
-                  key={location.name}
-                  onClick={() => handleSelectFrom(location.name)}
-                  className="p-3 text-white hover:bg-white/20 cursor-pointer transition border-b border-white/10 last:border-b-0"
-                >
-                  <div className="font-medium">{location.name}</div>
-                  {location.description && (
-                    <div className="text-white/60 text-xs mt-1">
-                      {location.description}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="mb-4 relative">
-          <label className="text-white/70 text-sm mb-1 block">To</label>
-          <input
-            value={to}
-            onChange={(e) => setTo(e.target.value)}
-            placeholder="Start typing location..."
-            className="w-full p-3 rounded-xl bg-white/10 text-white placeholder-white/50 focus:bg-white/20 focus:outline-none transition"
-          />
-          {to && filteredTo.length > 0 && (
-            <div className="absolute top-full left-0 mt-1 w-full max-h-40 overflow-y-auto bg-[#1e3a5f]/95 backdrop-blur-lg rounded-xl border border-white/20 shadow-lg z-50">
-              {filteredTo.map((location) => (
-                <div
-                  key={location.name}
-                  onClick={() => handleSelectTo(location.name)}
-                  className="p-3 text-white hover:bg-white/20 cursor-pointer transition border-b border-white/10 last:border-b-0"
-                >
-                  <div className="font-medium">{location.name}</div>
-                  {location.description && (
-                    <div className="text-white/60 text-xs mt-1">
-                      {location.description}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="text-xs text-white/50 mb-4">
-          {locations.length} locations available
-        </div>
-
-        <div className="flex justify-between mt-6">
           <button
             onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-white/20 text-white hover:bg-white/30 transition"
+            style={{ background: "none", border: "none", cursor: "pointer", color: "var(--text-3)", padding: "0.25rem" }}
           >
-            Cancel
-          </button>
-          <button
-            onClick={handleNavigate}
-            disabled={!from || !to || loading}
-            className="px-4 py-2 rounded-xl bg-blue-600 text-white disabled:bg-blue-400 disabled:cursor-not-allowed hover:bg-blue-500 transition"
-          >
-            {loading ? "Starting..." : "Start Navigation"}
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M18 6 6 18M6 6l12 12"/>
+            </svg>
           </button>
         </div>
+
+        {/* Route visual connector */}
+        <div style={{ position: "relative", marginBottom: "1rem" }}>
+          {/* Vertical line */}
+          <div style={{
+            position: "absolute", left: "0.95rem", top: "2.75rem", width: 2, height: "calc(100% - 3.25rem)",
+            background: "var(--border)", zIndex: 0,
+          }} />
+
+          {/* From */}
+          <div style={{ position: "relative", marginBottom: "0.75rem" }}>
+            <label className="cu-label" style={{ paddingLeft: "2rem" }}>From</label>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.625rem" }}>
+              <div style={{
+                width: 16, height: 16, borderRadius: "50%",
+                background: "var(--accent)", flexShrink: 0, zIndex: 1,
+              }} />
+              <input
+                className="cu-input"
+                value={from}
+                onChange={(e) => { setFrom(e.target.value); setActiveField("from"); setError(""); }}
+                onFocus={() => setActiveField("from")}
+                placeholder="Starting point"
+                style={{ flex: 1 }}
+              />
+            </div>
+            {activeField === "from" && from && filteredFrom.length > 0 && (
+              <div style={{
+                marginLeft: "1.625rem", marginTop: "0.375rem",
+                background: "var(--bg-card)", border: "1px solid var(--border)",
+                borderRadius: "var(--r-md)", overflow: "hidden", zIndex: 10,
+              }}>
+                {filteredFrom.slice(0, 6).map((loc) => (
+                  <button
+                    key={loc.name}
+                    type="button"
+                    onClick={() => { setFrom(loc.name); setActiveField("to"); }}
+                    style={{
+                      width: "100%", textAlign: "left",
+                      padding: "0.75rem 1rem",
+                      background: "none", border: "none",
+                      borderBottom: "1px solid var(--border)",
+                      cursor: "pointer",
+                      fontFamily: "var(--font-body)",
+                    }}
+                  >
+                    <p style={{ fontSize: "0.875rem", fontWeight: 500, color: "var(--text-1)" }}>{loc.name}</p>
+                    {loc.description && <p style={{ fontSize: "0.75rem", color: "var(--text-3)", marginTop: "0.125rem" }}>{loc.description}</p>}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* To */}
+          <div style={{ position: "relative" }}>
+            <label className="cu-label" style={{ paddingLeft: "2rem" }}>To</label>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.625rem" }}>
+              <div style={{
+                width: 16, height: 16, borderRadius: "3px",
+                background: "#E24B4A", flexShrink: 0, zIndex: 1,
+              }} />
+              <input
+                className="cu-input"
+                value={to}
+                onChange={(e) => { setTo(e.target.value); setActiveField("to"); setError(""); }}
+                onFocus={() => setActiveField("to")}
+                placeholder="Destination"
+                style={{ flex: 1 }}
+              />
+            </div>
+            {activeField === "to" && to && filteredTo.length > 0 && (
+              <div style={{
+                marginLeft: "1.625rem", marginTop: "0.375rem",
+                background: "var(--bg-card)", border: "1px solid var(--border)",
+                borderRadius: "var(--r-md)", overflow: "hidden", zIndex: 10,
+              }}>
+                {filteredTo.slice(0, 6).map((loc) => (
+                  <button
+                    key={loc.name}
+                    type="button"
+                    onClick={() => { setTo(loc.name); setActiveField(null); }}
+                    style={{
+                      width: "100%", textAlign: "left",
+                      padding: "0.75rem 1rem",
+                      background: "none", border: "none",
+                      borderBottom: "1px solid var(--border)",
+                      cursor: "pointer",
+                      fontFamily: "var(--font-body)",
+                    }}
+                  >
+                    <p style={{ fontSize: "0.875rem", fontWeight: 500, color: "var(--text-1)" }}>{loc.name}</p>
+                    {loc.description && <p style={{ fontSize: "0.75rem", color: "var(--text-3)", marginTop: "0.125rem" }}>{loc.description}</p>}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {error && (
+          <p className="cu-error" style={{ marginBottom: "1rem" }}>
+            {error}{" "}
+            {error.includes("load") && (
+              <button onClick={fetchLocations} style={{ background: "none", border: "none", color: "var(--accent)", cursor: "pointer", fontFamily: "var(--font-body)", fontSize: "0.8125rem", textDecoration: "underline" }}>
+                Retry
+              </button>
+            )}
+          </p>
+        )}
+
+        {/* CTA */}
+        <button
+          className="cu-btn-primary"
+          onClick={handleNavigate}
+          disabled={!from || !to || loading}
+          style={{ marginTop: "0.5rem", opacity: (!from || !to || loading) ? 0.5 : 1 }}
+        >
+          {loading ? "Loading…" : "Start navigation →"}
+        </button>
       </div>
     </div>
   );
