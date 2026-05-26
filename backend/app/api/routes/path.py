@@ -15,6 +15,8 @@ from pathlib import Path
 import traceback
 import math
 
+from math import radians, sin, cos, sqrt, asin
+
 router = APIRouter(prefix="/locations", tags=["Locations"])
 
 
@@ -65,6 +67,41 @@ class RouteResponse(BaseModel):
     destination_status: Optional[dict] = None
     message: str
     error: Optional[str] = None
+
+def haversine_distance(lat1, lon1, lat2, lon2):
+    R = 6371000
+
+    dlat = radians(lat2 - lat1)
+    dlon = radians(lon2 - lon1)
+
+    a = (
+        sin(dlat / 2) ** 2
+        + cos(radians(lat1))
+        * cos(radians(lat2))
+        * sin(dlon / 2) ** 2
+    )
+
+    c = 2 * asin(sqrt(a))
+
+    return R * c
+
+class RouteCoordinateInput(BaseModel):
+    latitude: float
+    longitude: float
+
+
+class DeviationCheckRequest(BaseModel):
+    latitude: float
+    longitude: float
+    route_coordinates: List[RouteCoordinateInput]
+
+
+class LiveLocationResponse(BaseModel):
+    nearest_node: str
+    snapped_latitude: float
+    snapped_longitude: float
+    is_off_route: bool
+    distance_from_route_m: float
 
 
 def is_actual_place(name: str) -> bool:
@@ -420,5 +457,70 @@ async def find_path_debug(
             success=False,
             message="Internal server error",
             error=str(e)
+        )
+    
+@router.post("/live-location-update", response_model=LiveLocationResponse)
+async def live_location_update(
+    request: DeviationCheckRequest,
+    current_user=Depends(get_current_user)
+):
+    try:
+
+        G, node_coords, AC = create_graph_with_access_control()
+
+        nearest_node = None
+        min_graph_distance = float("inf")
+
+        # Find nearest graph node
+        for node, coords in node_coords.items():
+
+            lon, lat = coords
+
+            dist = haversine_distance(
+                request.latitude,
+                request.longitude,
+                lat,
+                lon
+            )
+
+            if dist < min_graph_distance:
+                min_graph_distance = dist
+                nearest_node = (node, lat, lon)
+
+        if nearest_node is None:
+            raise HTTPException(
+                status_code=500,
+                detail="Could not snap to graph"
+            )
+
+        # Check route deviation
+        min_route_distance = float("inf")
+
+        for point in request.route_coordinates:
+
+            dist = haversine_distance(
+                request.latitude,
+                request.longitude,
+                point.latitude,
+                point.longitude
+            )
+
+            if dist < min_route_distance:
+                min_route_distance = dist
+
+        OFF_ROUTE_THRESHOLD = 20
+
+        return LiveLocationResponse(
+            nearest_node=nearest_node[0],
+            snapped_latitude=nearest_node[1],
+            snapped_longitude=nearest_node[2],
+            is_off_route=min_route_distance > OFF_ROUTE_THRESHOLD,
+            distance_from_route_m=round(min_route_distance, 2)
+        )
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=str(e)
         )
     
