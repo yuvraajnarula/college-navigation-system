@@ -1,12 +1,11 @@
+import mapboxgl from "mapbox-gl";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { findPath, liveLocationUpdate } from "../api";
 import MobileWrapper from "../components/MobileWrapper";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
-import mapboxgl from "mapbox-gl";
 // import "./theme.css";
-
 
 function NavigationPage() {
   const location = useLocation();
@@ -16,12 +15,19 @@ function NavigationPage() {
   const { theme, toggle } = useTheme();
 
   const [pathResult, setPathResult] = useState(null);
+  const [originalPathResult, setOriginalPathResult] = useState(null);
   const [error, setError] = useState(null);
   const [routeLoading, setRouteLoading] = useState(false);
   const [liveLocation, setLiveLocation] = useState(null);
   const [rawLocation, setRawLocation] = useState(null);
+  const [navigationStarted, setNavigationStarted] = useState(false);
   const userMarkerRef = useRef(null);
+  const startMarkerRef = useRef(null);
+  const endMarkerRef = useRef(null);
   const rawMarkerRef = useRef(null);
+  const lastCameraUpdateRef = useRef(0);
+  const initialFitDoneRef = useRef(false);
+  const latestPathRef = useRef(null);
 
   const queryParams = new URLSearchParams(location.search);
   const qrSource = queryParams.get("source");
@@ -37,10 +43,17 @@ function NavigationPage() {
         type: "Feature",
         geometry: {
           type: "LineString",
-          coordinates: pathResult.coordinates.map((c) => [Number(c.longitude), Number(c.latitude)]),
+          coordinates: pathResult.coordinates.map((c) => [
+            Number(c.longitude),
+            Number(c.latitude),
+          ]),
         },
       }
     : null;
+
+  useEffect(() => {
+    latestPathRef.current = pathResult;
+  }, [pathResult]);
 
   useEffect(() => {
     if (!isLoading && !user) navigate("/login");
@@ -50,9 +63,11 @@ function NavigationPage() {
     async function fetchPath() {
       if (!from || !to) return;
       try {
-        setRouteLoading(true); setError(null);
+        setRouteLoading(true);
+        setError(null);
         const data = await findPath(from, to, role || "visitor");
         setPathResult(data);
+        setOriginalPathResult(data);
       } catch (err) {
         setError(err.message || "Unable to generate route.");
       } finally {
@@ -63,35 +78,57 @@ function NavigationPage() {
   }, [from, to, role]);
 
   useEffect(() => {
-    if (!navigator.geolocation || !pathResult?.coordinates) return;
+    if (
+      !navigationStarted ||
+      !navigator.geolocation ||
+      !pathResult?.coordinates
+    )
+      return;
     const watchId = navigator.geolocation.watchPosition(
       async (pos) => {
         try {
-          setRawLocation({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
+          setRawLocation({
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+          });
           const data = await liveLocationUpdate({
             latitude: pos.coords.latitude,
             longitude: pos.coords.longitude,
-            route_coordinates: pathResult.coordinates,
+            destination: to,
+            route_coordinates: latestPathRef.current?.coordinates || [],
           });
           setLiveLocation(data);
+          if (data.rerouted && data.new_coordinates) {
+            setPathResult((prev) => ({
+              ...prev,
+              path: data.new_path,
+              coordinates: data.new_coordinates,
+            }));
+          }
         } catch {}
       },
       () => {},
-      { enableHighAccuracy: true, maximumAge: 3000, timeout: 5000 }
+      { enableHighAccuracy: true, maximumAge: 3000, timeout: 5000 },
     );
     return () => navigator.geolocation.clearWatch(watchId);
-  }, [pathResult]);
+  }, [navigationStarted, to]);
 
   useEffect(() => {
     if (!mapContainer.current) return;
     mapboxgl.accessToken = MAPBOX_TOKEN;
     const map = new mapboxgl.Map({
       container: mapContainer.current,
-      style: theme === "dark" ? "mapbox://styles/mapbox/dark-v11" : "mapbox://styles/mapbox/light-v11",
+      style:
+        theme === "dark"
+          ? "mapbox://styles/mapbox/dark-v11"
+          : "mapbox://styles/mapbox/light-v11",
       center: [77.438, 12.8625],
       zoom: 16,
     });
-    map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), "bottom-right");
+    map.addControl(
+      new mapboxgl.NavigationControl({ showCompass: false }),
+      "bottom-right",
+    );
     mapRef.current = map;
     return () => map.remove();
   }, [MAPBOX_TOKEN, theme]);
@@ -100,78 +137,254 @@ function NavigationPage() {
     if (!mapRef.current || !routeGeoJSON) return;
     const map = mapRef.current;
     const drawRoute = () => {
-      if (map.getLayer("route-line")) map.removeLayer("route-line");
-      if (map.getSource("route"))    map.removeSource("route");
-      map.addSource("route", { type: "geojson", data: routeGeoJSON });
-      map.addLayer({
-        id: "route-line", type: "line", source: "route",
-        layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": "#1A56DB", "line-width": 5, "line-opacity": 1 },
-      });
+      if (map.getSource("route")) {
+        map.getSource("route").setData(routeGeoJSON);
+      } else {
+        map.addSource("route", {
+          type: "geojson",
+          data: routeGeoJSON,
+        });
+
+        map.addLayer({
+          id: "route-line",
+          type: "line",
+          source: "route",
+          layout: {
+            "line-cap": "round",
+            "line-join": "round",
+          },
+          paint: {
+            "line-color": "#1A56DB",
+            "line-width": 5,
+            "line-opacity": 1,
+          },
+        });
+      }
 
       const startCoord = routeGeoJSON.geometry.coordinates[0];
-      const endCoord   = routeGeoJSON.geometry.coordinates[routeGeoJSON.geometry.coordinates.length - 1];
-      new mapboxgl.Marker({ color: "#1A56DB" }).setLngLat(startCoord).addTo(map);
-      new mapboxgl.Marker({ color: "#E24B4A" }).setLngLat(endCoord).addTo(map);
+      const endCoord =
+        routeGeoJSON.geometry.coordinates[
+          routeGeoJSON.geometry.coordinates.length - 1
+        ];
+      if (startMarkerRef.current) startMarkerRef.current.remove();
+      if (endMarkerRef.current) endMarkerRef.current.remove();
 
-      const bounds = new mapboxgl.LngLatBounds();
-      routeGeoJSON.geometry.coordinates.forEach((c) => bounds.extend(c));
-      map.fitBounds(bounds, { padding: { top: 80, bottom: 80, left: 40, right: 40 }, duration: 1800 });
+      startMarkerRef.current = new mapboxgl.Marker({
+        color: "#1A56DB",
+      })
+        .setLngLat(startCoord)
+        .addTo(map);
 
-      if (liveLocation) {
-        if (userMarkerRef.current) userMarkerRef.current.remove();
-        userMarkerRef.current = new mapboxgl.Marker({ color: "#0A1628" })
-          .setLngLat([liveLocation.snapped_longitude, liveLocation.snapped_latitude])
-          .addTo(map);
+      endMarkerRef.current = new mapboxgl.Marker({
+        color: "#E24B4A",
+      })
+        .setLngLat(endCoord)
+        .addTo(map);
+
+      if (!initialFitDoneRef.current) {
+        const bounds = new mapboxgl.LngLatBounds();
+
+        routeGeoJSON.geometry.coordinates.forEach((c) => bounds.extend(c));
+
+        map.fitBounds(bounds, {
+          padding: {
+            top: 80,
+            bottom: 80,
+            left: 40,
+            right: 40,
+          },
+          duration: 1800,
+        });
+
+        initialFitDoneRef.current = true;
       }
-      if (rawLocation) {
-        if (rawMarkerRef.current) rawMarkerRef.current.remove();
-        rawMarkerRef.current = new mapboxgl.Marker({ color: "#8896A7" })
-          .setLngLat([rawLocation.longitude, rawLocation.latitude])
-          .addTo(map);
-      }
+
+      //if (rawLocation) {
+      //if (rawMarkerRef.current) rawMarkerRef.current.remove();
+      //rawMarkerRef.current = new mapboxgl.Marker({ color: "#8896A7" })
+      //.setLngLat([rawLocation.longitude, rawLocation.latitude])
+      //.addTo(map);
+      //}
     };
-    if (!map.isStyleLoaded()) { map.once("load", drawRoute); } else { drawRoute(); }
-  }, [routeGeoJSON, liveLocation, rawLocation]);
+    if (!map.isStyleLoaded()) {
+      map.once("load", drawRoute);
+    } else {
+      drawRoute();
+    }
+  }, [routeGeoJSON]);
+
+  useEffect(() => {
+    if (!mapRef.current || !liveLocation) return;
+
+    const map = mapRef.current;
+
+    const lngLat = [
+      liveLocation.snapped_longitude,
+      liveLocation.snapped_latitude,
+    ];
+
+    if (!userMarkerRef.current) {
+      const liveDot = document.createElement("div");
+
+      liveDot.style.width = "18px";
+      liveDot.style.height = "18px";
+      liveDot.style.borderRadius = "50%";
+      liveDot.style.background = "#2563EB";
+      liveDot.style.border = "3px solid white";
+      liveDot.style.boxShadow = "0 0 0 4px rgba(37, 99, 235, 0.25)";
+      liveDot.style.transition = "all 0.3s ease";
+
+      userMarkerRef.current = new mapboxgl.Marker({
+        element: liveDot,
+      })
+        .setLngLat(lngLat)
+        .addTo(map);
+    } else {
+      userMarkerRef.current.setLngLat(lngLat);
+    }
+
+    const now = Date.now();
+
+    if (now - lastCameraUpdateRef.current > 4000) {
+      map.easeTo({
+        center: lngLat,
+        duration: 1200,
+      });
+
+      lastCameraUpdateRef.current = now;
+    }
+  }, [liveLocation]);
 
   return (
     <div className="cu-page" style={{ padding: "1.5rem 1.5rem 3rem" }}>
-
       {/* Header */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.25rem" }}>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          marginBottom: "1.25rem",
+        }}
+      >
         <button
           onClick={() => navigate("/dashboard")}
-          style={{ background: "none", border: "none", cursor: "pointer", color: "var(--text-2)", display: "flex", alignItems: "center", gap: "0.375rem", fontSize: "0.875rem", fontFamily: "var(--font-body)" }}
+          style={{
+            background: "none",
+            border: "none",
+            cursor: "pointer",
+            color: "var(--text-2)",
+            display: "flex",
+            alignItems: "center",
+            gap: "0.375rem",
+            fontSize: "0.875rem",
+            fontFamily: "var(--font-body)",
+          }}
         >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+          >
+            <path d="M19 12H5M12 5l-7 7 7 7" />
+          </svg>
           Back
         </button>
-        <button className="theme-toggle" onClick={toggle} aria-label="Toggle theme">
-          {theme === "light"
-            ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-            : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
-          }
+        <button
+          className="theme-toggle"
+          onClick={toggle}
+          aria-label="Toggle theme"
+        >
+          {theme === "light" ? (
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+          ) : (
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <circle cx="12" cy="12" r="5" />
+              <line x1="12" y1="1" x2="12" y2="3" />
+              <line x1="12" y1="21" x2="12" y2="23" />
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+              <line x1="1" y1="12" x2="3" y2="12" />
+              <line x1="21" y1="12" x2="23" y2="12" />
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+            </svg>
+          )}
         </button>
       </div>
 
       {/* Route summary strip */}
       {from && to && (
-        <div className="cu-card" style={{ display: "flex", alignItems: "center", gap: "0.625rem", marginBottom: "1.25rem", padding: "0.875rem 1rem" }}>
+        <div
+          className="cu-card"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "0.625rem",
+            marginBottom: "1.25rem",
+            padding: "0.875rem 1rem",
+          }}
+        >
           <div style={{ flex: 1 }}>
-            <p style={{ fontSize: "0.75rem", color: "var(--text-3)", marginBottom: "0.25rem" }}>Route</p>
-            <p style={{ fontSize: "0.9375rem", fontWeight: 600, color: "var(--text-1)" }}>
+            <p
+              style={{
+                fontSize: "0.75rem",
+                color: "var(--text-3)",
+                marginBottom: "0.25rem",
+              }}
+            >
+              Route
+            </p>
+            <p
+              style={{
+                fontSize: "0.9375rem",
+                fontWeight: 600,
+                color: "var(--text-1)",
+              }}
+            >
               {String(from)}
-              <span style={{ color: "var(--text-3)", fontWeight: 400, margin: "0 0.5rem" }}>→</span>
+              <span
+                style={{
+                  color: "var(--text-3)",
+                  fontWeight: 400,
+                  margin: "0 0.5rem",
+                }}
+              >
+                →
+              </span>
               {String(to)}
             </p>
           </div>
           {pathResult?.success && (
-            <div style={{
-              background: "var(--badge-bg)", color: "var(--badge-text)",
-              fontSize: "0.8125rem", fontWeight: 600,
-              padding: "0.3125rem 0.75rem", borderRadius: "var(--r-full)",
-              flexShrink: 0,
-            }}>
+            <div
+              style={{
+                background: "var(--badge-bg)",
+                color: "var(--badge-text)",
+                fontSize: "0.8125rem",
+                fontWeight: 600,
+                padding: "0.3125rem 0.75rem",
+                borderRadius: "var(--r-full)",
+                flexShrink: 0,
+              }}
+            >
               {Number(pathResult.distance_m).toFixed(0)}m
             </div>
           )}
@@ -180,49 +393,183 @@ function NavigationPage() {
 
       {/* Status states */}
       {routeLoading && (
-        <div style={{ padding: "0.875rem", marginBottom: "1rem", background: "var(--bg-subtle)", border: "1px solid var(--border)", borderRadius: "var(--r-md)", fontSize: "0.875rem", color: "var(--text-2)", textAlign: "center" }}>
+        <div
+          style={{
+            padding: "0.875rem",
+            marginBottom: "1rem",
+            background: "var(--bg-subtle)",
+            border: "1px solid var(--border)",
+            borderRadius: "var(--r-md)",
+            fontSize: "0.875rem",
+            color: "var(--text-2)",
+            textAlign: "center",
+          }}
+        >
           Calculating route…
         </div>
       )}
       {error && (
-        <div style={{ padding: "0.875rem", marginBottom: "1rem", background: "#FCEBEB", border: "1px solid #F09595", borderRadius: "var(--r-md)", fontSize: "0.875rem", color: "#A32D2D" }}>
+        <div
+          style={{
+            padding: "0.875rem",
+            marginBottom: "1rem",
+            background: "#FCEBEB",
+            border: "1px solid #F09595",
+            borderRadius: "var(--r-md)",
+            fontSize: "0.875rem",
+            color: "#A32D2D",
+          }}
+        >
           {error}
         </div>
       )}
 
       {/* Map */}
-      <div style={{ width: "100%", height: 420, borderRadius: "var(--r-lg)", overflow: "hidden", border: "1px solid var(--border)", marginBottom: "1.25rem" }}>
+      <div
+        style={{
+          width: "100%",
+          height: 420,
+          borderRadius: "var(--r-lg)",
+          overflow: "hidden",
+          border: "1px solid var(--border)",
+          marginBottom: "1.25rem",
+        }}
+      >
         <div ref={mapContainer} style={{ width: "100%", height: "100%" }} />
       </div>
+
+      {/* Navigation Control */}
+      {pathResult?.success && (
+        <div
+          style={{
+            display: "flex",
+            gap: "0.75rem",
+            marginBottom: "1.25rem",
+          }}
+        >
+          <button
+            onClick={() => setNavigationStarted(true)}
+            disabled={navigationStarted}
+            style={{
+              flex: 1,
+              padding: "0.875rem 1rem",
+              borderRadius: "var(--r-md)",
+              border: "none",
+              background: navigationStarted ? "var(--bg-subtle)" : "#2563EB",
+              color: navigationStarted ? "var(--text-3)" : "#fff",
+              fontSize: "0.9375rem",
+              fontWeight: 600,
+              cursor: navigationStarted ? "default" : "pointer",
+              transition: "all 0.2s ease",
+            }}
+          >
+            Start Navigation
+          </button>
+
+          <button
+            onClick={() => {
+              setNavigationStarted(false);
+
+              if (originalPathResult) {
+                setPathResult(originalPathResult);
+              }
+
+              setLiveLocation(null);
+              setRawLocation(null);
+
+              if (userMarkerRef.current) {
+                userMarkerRef.current.remove();
+                userMarkerRef.current = null;
+              }
+
+              initialFitDoneRef.current = false;
+            }}
+            disabled={!navigationStarted}
+            style={{
+              flex: 1,
+              padding: "0.875rem 1rem",
+              borderRadius: "var(--r-md)",
+              border: "none",
+              background: !navigationStarted ? "var(--bg-subtle)" : "#E24B4A",
+              color: !navigationStarted ? "var(--text-3)" : "#fff",
+              fontSize: "0.9375rem",
+              fontWeight: 600,
+              cursor: !navigationStarted ? "default" : "pointer",
+              transition: "all 0.2s ease",
+            }}
+          >
+            Stop Navigation
+          </button>
+        </div>
+      )}
 
       {/* Waypoints */}
       {pathResult?.success && pathResult.path?.length > 0 && (
         <div className="cu-card">
-          <p style={{ fontSize: "0.8125rem", fontWeight: 600, color: "var(--text-3)", letterSpacing: "0.05em", textTransform: "uppercase", marginBottom: "0.875rem" }}>
+          <p
+            style={{
+              fontSize: "0.8125rem",
+              fontWeight: 600,
+              color: "var(--text-3)",
+              letterSpacing: "0.05em",
+              textTransform: "uppercase",
+              marginBottom: "0.875rem",
+            }}
+          >
             Waypoints · {pathResult.path.length}
           </p>
-          <div style={{ display: "flex", flexDirection: "column", gap: 0, maxHeight: 220, overflowY: "auto" }}>
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: 0,
+              maxHeight: 220,
+              overflowY: "auto",
+            }}
+          >
             {pathResult.path.map((node, idx) => (
               <div
                 key={idx}
                 style={{
-                  display: "flex", alignItems: "center", gap: "0.75rem",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "0.75rem",
                   padding: "0.625rem 0",
-                  borderBottom: idx < pathResult.path.length - 1 ? "1px solid var(--border)" : "none",
+                  borderBottom:
+                    idx < pathResult.path.length - 1
+                      ? "1px solid var(--border)"
+                      : "none",
                 }}
               >
-                <div style={{
-                  width: 24, height: 24, borderRadius: "50%",
-                  background: idx === 0 ? "var(--accent)" : idx === pathResult.path.length - 1 ? "#E24B4A" : "var(--bg-subtle)",
-                  border: "1px solid var(--border)",
-                  display: "flex", alignItems: "center", justifyContent: "center",
-                  fontSize: "0.6875rem", fontWeight: 600,
-                  color: idx === 0 || idx === pathResult.path.length - 1 ? "#fff" : "var(--text-3)",
-                  flexShrink: 0,
-                }}>
+                <div
+                  style={{
+                    width: 24,
+                    height: 24,
+                    borderRadius: "50%",
+                    background:
+                      idx === 0
+                        ? "var(--accent)"
+                        : idx === pathResult.path.length - 1
+                          ? "#E24B4A"
+                          : "var(--bg-subtle)",
+                    border: "1px solid var(--border)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: "0.6875rem",
+                    fontWeight: 600,
+                    color:
+                      idx === 0 || idx === pathResult.path.length - 1
+                        ? "#fff"
+                        : "var(--text-3)",
+                    flexShrink: 0,
+                  }}
+                >
                   {idx + 1}
                 </div>
-                <span style={{ fontSize: "0.875rem", color: "var(--text-1)" }}>{String(node)}</span>
+                <span style={{ fontSize: "0.875rem", color: "var(--text-1)" }}>
+                  {String(node)}
+                </span>
               </div>
             ))}
           </div>
