@@ -257,25 +257,15 @@ export default api;
 export { findPath, getQR, health, login, logout, me, register, updateLocation };
 
 export async function liveLocationUpdate(payload) {
-  const token = localStorage.getItem("auth_token");
+  try {
+    const response = await api.post("/locations/live-location-update", payload);
 
-  const response = await fetch(
-    "http://127.0.0.1:8000/api/v1/locations/live-location-update",
-    {
-      method: "POST",
-
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-
-      body: JSON.stringify(payload),
-    },
-  );
-
-  if (!response.ok) {
-    throw new Error("Failed live location update");
+    return response.data;
+  } catch (error) {
+    console.error(
+      "Live location update failed:",
+      error.response?.data || error.message,
+    );
+    throw error;
   }
-
-  return response.json();
 }
