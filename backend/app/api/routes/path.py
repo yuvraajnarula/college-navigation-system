@@ -19,6 +19,19 @@ from math import radians, sin, cos, sqrt, asin
 
 OFF_ROUTE_THRESHOLD_METERS = 20
 
+def normalize_location_name(name: str) -> str:
+    return " ".join(name.lower().strip().split())
+
+def resolve_location_name(input_name: str, graph_nodes):
+    normalized_input = normalize_location_name(input_name)
+
+    normalized_lookup = {
+        normalize_location_name(node): node
+        for node in graph_nodes
+    }
+
+    return normalized_lookup.get(normalized_input)
+
 router = APIRouter(prefix="/locations", tags=["Locations"])
 
 
@@ -359,38 +372,54 @@ async def find_path_debug(
             f"{route_request.start} -> {route_request.end}"
         )
 
-        print("🔄 Creating graph...")
+        print("🔄 Loading cached graph...")
 
         G, node_coords, AC = get_cached_graph()
 
-        print(f"✅ Graph created with {len(G.nodes)} nodes")
+        print(f"✅ Graph loaded with {len(G.nodes)} nodes")
 
-        if route_request.start not in G.nodes:
+        resolved_start = resolve_location_name(
+            route_request.start,
+            G.nodes
+        )
+
+        resolved_end = resolve_location_name(
+            route_request.end,
+            G.nodes
+        )
+
+        if resolved_start is None:
 
             return RouteResponse(
                 success=False,
                 message="Location not found",
-                error=f"Start location '{route_request.start}' not found"
+                error=(
+                    f"Start location "
+                    f"'{route_request.start}' not found"
+                )
             )
 
-        if route_request.end not in G.nodes:
+        if resolved_end is None:
 
             return RouteResponse(
                 success=False,
                 message="Location not found",
-                error=f"End location '{route_request.end}' not found"
+                error=(
+                    f"End location "
+                    f"'{route_request.end}' not found"
+                )
             )
 
         print(
             f"🔍 Finding path: "
-            f"{route_request.start} -> {route_request.end}"
+            f"{resolved_start} -> {resolved_end}"
         )
 
         result = find_accessible_path(
             G,
             AC,
-            route_request.start,
-            route_request.end
+            resolved_start,
+            resolved_end
         )
 
         if result is None:
@@ -449,7 +478,8 @@ async def find_path_debug(
             destination_status=result["destination_status"],
             message=(
                 f"Path found with {len(path)} nodes, "
-                f"total distance: {round(total_distance, 2)}m"
+                f"total distance: "
+                f"{round(total_distance, 2)}m"
             ),
             error=None
         )
@@ -464,8 +494,7 @@ async def find_path_debug(
             success=False,
             message="Internal server error",
             error=str(e)
-        )
-    
+        )    
 @router.post("/live-location-update", response_model=LiveLocationResponse)
 async def live_location_update(
     request: DeviationCheckRequest,

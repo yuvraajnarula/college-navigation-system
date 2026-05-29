@@ -360,7 +360,7 @@ function NavigationPage() {
                 color: "var(--text-1)",
               }}
             >
-              {String(from)}
+              {pathResult?.path?.[0] || String(from)}
               <span
                 style={{
                   color: "var(--text-3)",
@@ -370,7 +370,7 @@ function NavigationPage() {
               >
                 →
               </span>
-              {String(to)}
+              {pathResult?.path?.[pathResult.path.length - 1] || String(to)}
             </p>
           </div>
           {pathResult?.success && (
