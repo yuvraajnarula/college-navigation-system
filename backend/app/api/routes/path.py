@@ -8,7 +8,7 @@ import os
 from app.api.deps import get_current_user
 from app.services.routing_engine import get_routing_engine
 from app.api.graph import (
-    create_graph_with_access_control,
+    get_cached_graph,
     find_accessible_path,
 )
 from pathlib import Path
@@ -361,7 +361,7 @@ async def find_path_debug(
 
         print("🔄 Creating graph...")
 
-        G, node_coords, AC = create_graph_with_access_control()
+        G, node_coords, AC = get_cached_graph()
 
         print(f"✅ Graph created with {len(G.nodes)} nodes")
 
@@ -473,7 +473,7 @@ async def live_location_update(
 ):
     try:
 
-        G, node_coords, AC = create_graph_with_access_control()
+        G, node_coords, AC = get_cached_graph()
 
         nearest_node = None
         min_graph_distance = float("inf")
