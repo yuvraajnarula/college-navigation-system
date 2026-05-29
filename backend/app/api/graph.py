@@ -8,10 +8,12 @@ from datetime import datetime, time
 from enum import Enum
 from typing import Dict, List, Tuple, Optional, Set
 
-# =========================
-#  Back-region definition
-# =========================
+#graph caching variables
+GRAPH_CACHE = None
+NODE_COORDS_CACHE = None
+ACCESS_CONTROLLER_CACHE = None
 
+#  Back-region definition
 BACK_REGION = {
 
     "Back Ground",
@@ -38,9 +40,9 @@ BACK_REGION = {
     "Waypoint 42",
 }
 
-# =========================
+ 
 #  Access Control
-# =========================
+ 
 
 class AccessLevel(Enum):
     ALWAYS_OPEN = "always_open"
@@ -59,10 +61,10 @@ class AccessController:
     def __init__(self):
         self.access_rules = {
 
-            # =========================
+             
             # CAMPUS HOURS
             # 7:00 AM - 9:30 PM
-            # =========================
+             
 
             "Kns": {
                 "access_level": AccessLevel.TIME_BASED,
@@ -127,10 +129,10 @@ class AccessController:
                 "description": "Open during campus hours"
             },
 
-            # =========================
+             
             # COLLEGE HOURS
             # 8:30 AM - 5:00 PM
-            # =========================
+             
 
             "Block 1": {
                 "access_level": AccessLevel.TIME_BASED,
@@ -222,9 +224,9 @@ class AccessController:
                 "description": "Open during college hours"
             },
 
-            # =========================
+             
             # ALWAYS OPEN
-            # =========================
+             
 
             "Entry Gate 1": {
                 "access_level": AccessLevel.ALWAYS_OPEN,
@@ -310,9 +312,9 @@ class AccessController:
         }
 
 
-# =========================
+ 
 #  Graph creation
-# =========================
+ 
 
 def create_graph_with_access_control():
     csv_path = os.path.join("..", "Main_Map_csv.csv")
@@ -454,6 +456,32 @@ def create_graph_with_access_control():
 
     return G, node_coords, access_controller
 
+def get_cached_graph():
+    global GRAPH_CACHE
+    global NODE_COORDS_CACHE
+    global ACCESS_CONTROLLER_CACHE
+
+    if (
+        GRAPH_CACHE is None
+        or NODE_COORDS_CACHE is None
+        or ACCESS_CONTROLLER_CACHE is None
+    ):
+        print("⚡ Initializing graph cache...")
+
+        (
+            GRAPH_CACHE,
+            NODE_COORDS_CACHE,
+            ACCESS_CONTROLLER_CACHE,
+        ) = create_graph_with_access_control()
+
+        print("✅ Graph cache initialized")
+
+    return (
+        GRAPH_CACHE,
+        NODE_COORDS_CACHE,
+        ACCESS_CONTROLLER_CACHE,
+    )
+
 #  Access-aware shortest path
 
 def find_accessible_path(G, AC, start, end, current_time=None):
@@ -492,9 +520,9 @@ def find_accessible_path(G, AC, start, end, current_time=None):
         return None
 
 
-# =========================
+ 
 #  Visualization (still here if you want)
-# =========================
+ 
 
 def visualize_graph_with_access(G, access_controller, current_time=None):
     if current_time is None:
