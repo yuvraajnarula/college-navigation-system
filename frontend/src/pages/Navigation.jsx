@@ -7,6 +7,20 @@ import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 // import "./theme.css";
 
+function calculateBearing(lat1, lon1, lat2, lon2) {
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+
+  const y = Math.sin(dLon) * Math.cos((lat2 * Math.PI) / 180);
+
+  const x =
+    Math.cos((lat1 * Math.PI) / 180) * Math.sin((lat2 * Math.PI) / 180) -
+    Math.sin((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.cos(dLon);
+
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+
 function NavigationPage() {
   const location = useLocation();
   const { state } = location;
@@ -55,9 +69,81 @@ function NavigationPage() {
       }
     : null;
 
-  useEffect(() => {
-    latestPathRef.current = pathResult;
-  }, [pathResult]);
+  const instructions =
+    pathResult?.coordinates?.length >= 3
+      ? [
+          `Start at ${pathResult.path[0]}`,
+          ...pathResult.coordinates
+            .slice(1, -1)
+            .map((_, i) => {
+              const prev = pathResult.coordinates[i];
+              const curr = pathResult.coordinates[i + 1];
+              const next = pathResult.coordinates[i + 2];
+
+              const nodeName = curr.id || "";
+
+              const b1 = calculateBearing(
+                prev.latitude,
+                prev.longitude,
+                curr.latitude,
+                curr.longitude,
+              );
+
+              const b2 = calculateBearing(
+                curr.latitude,
+                curr.longitude,
+                next.latitude,
+                next.longitude,
+              );
+
+              let diff = b2 - b1;
+
+              if (diff > 180) diff -= 360;
+              if (diff < -180) diff += 360;
+
+              const absAngle = Math.abs(diff);
+
+              const isMeaningfulLocation =
+                !nodeName.startsWith("Waypoint") &&
+                !/^\d+\.\d+,\d+\.\d+$/.test(nodeName);
+
+              // Ignore tiny GPS/path jitters
+              if (absAngle < 35) {
+                return null;
+              }
+
+              if (absAngle < 70) {
+                return isMeaningfulLocation
+                  ? diff > 0
+                    ? `Slight right near ${nodeName}`
+                    : `Slight left near ${nodeName}`
+                  : diff > 0
+                    ? "Slight right"
+                    : "Slight left";
+              }
+
+              if (absAngle < 135) {
+                return isMeaningfulLocation
+                  ? diff > 0
+                    ? `Turn right near ${nodeName}`
+                    : `Turn left near ${nodeName}`
+                  : diff > 0
+                    ? "Turn right"
+                    : "Turn left";
+              }
+
+              return isMeaningfulLocation
+                ? diff > 0
+                  ? `Sharp right near ${nodeName}`
+                  : `Sharp left near ${nodeName}`
+                : diff > 0
+                  ? "Sharp right"
+                  : "Sharp left";
+            })
+            .filter(Boolean),
+          `Arrive at ${pathResult.path[pathResult.path.length - 1]}`,
+        ]
+      : [];
 
   useEffect(() => {
     if (!isLoading && !user) navigate("/login");
@@ -547,7 +633,7 @@ function NavigationPage() {
               marginBottom: "0.875rem",
             }}
           >
-            Waypoints · {pathResult.path.length}
+            Route Instructions
           </p>
           <div
             style={{
@@ -558,7 +644,7 @@ function NavigationPage() {
               overflowY: "auto",
             }}
           >
-            {pathResult.path.map((node, idx) => (
+            {instructions.map((instruction, idx) => (
               <div
                 key={idx}
                 style={{
@@ -567,7 +653,7 @@ function NavigationPage() {
                   gap: "0.75rem",
                   padding: "0.625rem 0",
                   borderBottom:
-                    idx < pathResult.path.length - 1
+                    idx < instructions.length - 1
                       ? "1px solid var(--border)"
                       : "none",
                 }}
@@ -580,7 +666,7 @@ function NavigationPage() {
                     background:
                       idx === 0
                         ? "var(--accent)"
-                        : idx === pathResult.path.length - 1
+                        : idx === instructions.length - 1
                           ? "#E24B4A"
                           : "var(--bg-subtle)",
                     border: "1px solid var(--border)",
@@ -590,7 +676,7 @@ function NavigationPage() {
                     fontSize: "0.6875rem",
                     fontWeight: 600,
                     color:
-                      idx === 0 || idx === pathResult.path.length - 1
+                      idx === 0 || idx === instructions.length - 1
                         ? "#fff"
                         : "var(--text-3)",
                     flexShrink: 0,
@@ -598,8 +684,14 @@ function NavigationPage() {
                 >
                   {idx + 1}
                 </div>
-                <span style={{ fontSize: "0.875rem", color: "var(--text-1)" }}>
-                  {String(node)}
+
+                <span
+                  style={{
+                    fontSize: "0.875rem",
+                    color: "var(--text-1)",
+                  }}
+                >
+                  {instruction}
                 </span>
               </div>
             ))}
