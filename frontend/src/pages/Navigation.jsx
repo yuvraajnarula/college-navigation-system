@@ -82,14 +82,6 @@ function NavigationPage() {
 
               const nodeName = curr.id || "";
 
-              // Skip waypoints and raw coordinate nodes
-              if (
-                nodeName.startsWith("Waypoint") ||
-                /^\d+\.\d+,\d+\.\d+$/.test(nodeName)
-              ) {
-                return null;
-              }
-
               const b1 = calculateBearing(
                 prev.latitude,
                 prev.longitude,
@@ -111,26 +103,42 @@ function NavigationPage() {
 
               const absAngle = Math.abs(diff);
 
-              // Small deviations don't deserve turn instructions
+              const isMeaningfulLocation =
+                !nodeName.startsWith("Waypoint") &&
+                !/^\d+\.\d+,\d+\.\d+$/.test(nodeName);
+
+              // Ignore tiny GPS/path jitters
               if (absAngle < 35) {
-                return `Pass ${nodeName}`;
+                return null;
               }
 
               if (absAngle < 70) {
-                return diff > 0
-                  ? `Slight right near ${nodeName}`
-                  : `Slight left near ${nodeName}`;
+                return isMeaningfulLocation
+                  ? diff > 0
+                    ? `Slight right near ${nodeName}`
+                    : `Slight left near ${nodeName}`
+                  : diff > 0
+                    ? "Slight right"
+                    : "Slight left";
               }
 
               if (absAngle < 135) {
-                return diff > 0
-                  ? `Turn right near ${nodeName}`
-                  : `Turn left near ${nodeName}`;
+                return isMeaningfulLocation
+                  ? diff > 0
+                    ? `Turn right near ${nodeName}`
+                    : `Turn left near ${nodeName}`
+                  : diff > 0
+                    ? "Turn right"
+                    : "Turn left";
               }
 
-              return diff > 0
-                ? `Sharp right near ${nodeName}`
-                : `Sharp left near ${nodeName}`;
+              return isMeaningfulLocation
+                ? diff > 0
+                  ? `Sharp right near ${nodeName}`
+                  : `Sharp left near ${nodeName}`
+                : diff > 0
+                  ? "Sharp right"
+                  : "Sharp left";
             })
             .filter(Boolean),
           `Arrive at ${pathResult.path[pathResult.path.length - 1]}`,
