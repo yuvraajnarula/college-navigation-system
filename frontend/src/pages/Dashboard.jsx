@@ -26,14 +26,24 @@ const EVENTS = [
 ];
 
 const QUICK_LINKS = [
-  { label: "Library", icon: "M12 2L2 7v10l10 5 10-5V7L12 2z" },
   {
-    label: "Cafeteria",
+    label: "Library",
+    destination: "Block 4",
+    icon: "M12 2L2 7v10l10 5 10-5V7L12 2z",
+  },
+  {
+    label: "Boys Hostel",
+    destination: "Devadan Hall",
     icon: "M18 8h1a4 4 0 0 1 0 8h-1M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z",
   },
-  { label: "Block 1", icon: "M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" },
+  {
+    label: "Block 1",
+    destination: "Block 1",
+    icon: "M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+  },
   {
     label: "Parking",
+    destination: "Two Wheeler Parking",
     icon: "M5 17H3a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v3",
   },
 ];
@@ -337,10 +347,14 @@ function DashboardContent() {
             gap: "0.625rem",
           }}
         >
-          {QUICK_LINKS.map(({ label, icon }) => (
+          {QUICK_LINKS.map(({ label, icon, destination }) => (
             <button
               key={label}
-              onClick={() => setOpenSearch(true)}
+              onClick={() =>
+                navigate(
+                  `/navigation?destination=${encodeURIComponent(destination)}`,
+                )
+              }
               style={{
                 display: "flex",
                 alignItems: "center",

@@ -544,6 +544,9 @@ async def live_location_update(
             if dist < min_route_distance:
                 min_route_distance = dist
 
+        if min_route_distance == float("inf"):
+            min_route_distance = 0
+
         is_off_route = min_route_distance > OFF_ROUTE_THRESHOLD_METERS
 
         rerouted = False
