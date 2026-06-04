@@ -30,9 +30,13 @@ function NavigationPage() {
   const latestPathRef = useRef(null);
 
   const queryParams = new URLSearchParams(location.search);
+
   const qrSource = queryParams.get("source");
-  const from = qrSource || state?.from;
-  const to = state?.to;
+  const quickDestination = queryParams.get("destination");
+
+  const [from, setFrom] = useState(qrSource || state?.from || null);
+
+  const to = quickDestination || state?.to;
 
   const MAPBOX_TOKEN = process.env.REACT_APP_MAPBOX_TOKEN;
   const mapContainer = useRef(null);
@@ -58,6 +62,33 @@ function NavigationPage() {
   useEffect(() => {
     if (!isLoading && !user) navigate("/login");
   }, [isLoading, user, navigate]);
+
+  useEffect(() => {
+    if (!quickDestination || from) return;
+
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        try {
+          const data = await liveLocationUpdate({
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+            destination: quickDestination,
+            route_coordinates: [],
+          });
+
+          setFrom(data.nearest_node);
+        } catch (err) {
+          console.error("Failed to determine nearest node", err);
+        }
+      },
+      (err) => {
+        console.error("GPS error", err);
+      },
+      {
+        enableHighAccuracy: true,
+      },
+    );
+  }, [quickDestination, from]);
 
   useEffect(() => {
     async function fetchPath() {

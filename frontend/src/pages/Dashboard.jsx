@@ -1,22 +1,51 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import MobileWrapper from "../components/MobileWrapper";
 import SearchModal from "../components/SearchModal";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
+
+import mapboxgl from "mapbox-gl";
+
 // import "./theme.css";
 
 const EVENTS = [
-  { title: "Cultural Fest", location: "Main Auditorium", time: "2 - 6 PM", tag: "Live" },
+  {
+    title: "Cultural Fest",
+    location: "Main Auditorium",
+    time: "2 - 6 PM",
+    tag: "Live",
+  },
   { title: "Robotics Expo", location: "Block 3", time: "Ongoing", tag: "Live" },
-  { title: "AI & Ethics Lecture", location: "Smart Room 102", time: "5 PM", tag: "Upcoming" },
+  {
+    title: "AI & Ethics Lecture",
+    location: "Smart Room 102",
+    time: "5 PM",
+    tag: "Upcoming",
+  },
 ];
 
 const QUICK_LINKS = [
-  { label: "Library",       icon: "M12 2L2 7v10l10 5 10-5V7L12 2z" },
-  { label: "Cafeteria",     icon: "M18 8h1a4 4 0 0 1 0 8h-1M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z" },
-  { label: "Block 1",       icon: "M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" },
-  { label: "Parking",       icon: "M5 17H3a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v3" },
+  {
+    label: "Library",
+    destination: "Block 4",
+    icon: "M12 2L2 7v10l10 5 10-5V7L12 2z",
+  },
+  {
+    label: "Boys Hostel",
+    destination: "Devadan Hall",
+    icon: "M18 8h1a4 4 0 0 1 0 8h-1M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z",
+  },
+  {
+    label: "Block 1",
+    destination: "Block 1",
+    icon: "M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+  },
+  {
+    label: "Parking",
+    destination: "Two Wheeler Parking",
+    icon: "M5 17H3a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v3",
+  },
 ];
 
 function DashboardContent() {
@@ -25,16 +54,97 @@ function DashboardContent() {
   const { user, logout, loading } = useAuth();
   const { theme, toggle } = useTheme();
 
+  const mapContainerRef = useRef(null);
+  const mapRef = useRef(null);
+  const userMarkerRef = useRef(null);
+
+  const [currentLocation, setCurrentLocation] = useState(null);
+
+  const MAPBOX_TOKEN = process.env.REACT_APP_MAPBOX_TOKEN;
+
   const role = user?.role || "visitor";
-  const initials = (user?.full_name || "U").split(" ").map(w => w[0]).slice(0, 2).join("").toUpperCase();
+  const initials = (user?.full_name || "U")
+    .split(" ")
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
 
   useEffect(() => {
     if (!loading && !user) navigate("/login");
   }, [loading, user, navigate]);
 
+  useEffect(() => {
+    if (!mapContainerRef.current) return;
+
+    mapboxgl.accessToken = MAPBOX_TOKEN;
+
+    const map = new mapboxgl.Map({
+      container: mapContainerRef.current,
+      style:
+        theme === "dark"
+          ? "mapbox://styles/mapbox/dark-v11"
+          : "mapbox://styles/mapbox/light-v11",
+      center: [77.438, 12.8625],
+      zoom: 16,
+      attributionControl: false,
+    });
+
+    mapRef.current = map;
+
+    return () => map.remove();
+  }, [theme, MAPBOX_TOKEN]);
+
+  useEffect(() => {
+    if (!navigator.geolocation) return;
+
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const lngLat = [pos.coords.longitude, pos.coords.latitude];
+
+        setCurrentLocation(lngLat);
+
+        if (!mapRef.current) return;
+
+        if (!userMarkerRef.current) {
+          const liveDot = document.createElement("div");
+
+          liveDot.style.width = "18px";
+          liveDot.style.height = "18px";
+          liveDot.style.borderRadius = "50%";
+          liveDot.style.background = "#2563EB";
+          liveDot.style.border = "3px solid white";
+          liveDot.style.boxShadow = "0 0 0 4px rgba(37,99,235,0.25)";
+
+          userMarkerRef.current = new mapboxgl.Marker({
+            element: liveDot,
+          })
+            .setLngLat(lngLat)
+            .addTo(mapRef.current);
+        } else {
+          userMarkerRef.current.setLngLat(lngLat);
+        }
+
+        mapRef.current.easeTo({
+          center: lngLat,
+          duration: 1000,
+        });
+      },
+      () => {},
+      {
+        enableHighAccuracy: true,
+      },
+    );
+
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, []);
+
   if (loading) {
     return (
-      <div className="cu-page" style={{ alignItems: "center", justifyContent: "center" }}>
+      <div
+        className="cu-page"
+        style={{ alignItems: "center", justifyContent: "center" }}
+      >
         <p style={{ color: "var(--text-3)", fontSize: "0.875rem" }}>Loading…</p>
       </div>
     );
@@ -42,58 +152,137 @@ function DashboardContent() {
 
   return (
     <div className="cu-page" style={{ padding: "1.5rem 1.5rem 3rem" }}>
-
       {/* ── Header ── */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.75rem" }}>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          marginBottom: "1.75rem",
+        }}
+      >
         <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
           {/* Avatar */}
-          <div style={{
-            width: 40, height: 40, borderRadius: "var(--r-full)",
-            background: "var(--navy)", color: "#fff",
-            display: "flex", alignItems: "center", justifyContent: "center",
-            fontFamily: "var(--font-display)", fontSize: "0.875rem", fontWeight: 700,
-            flexShrink: 0,
-          }}>
+          <div
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: "var(--r-full)",
+              background: "var(--navy)",
+              color: "#fff",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              fontFamily: "var(--font-display)",
+              fontSize: "0.875rem",
+              fontWeight: 700,
+              flexShrink: 0,
+            }}
+          >
             {initials}
           </div>
           <div>
-            <p style={{ fontSize: "0.8125rem", color: "var(--text-3)", marginBottom: "0.125rem" }}>Good day,</p>
-            <p style={{ fontSize: "0.9375rem", fontWeight: 600, color: "var(--text-1)", lineHeight: 1.2 }}>
+            <p
+              style={{
+                fontSize: "0.8125rem",
+                color: "var(--text-3)",
+                marginBottom: "0.125rem",
+              }}
+            >
+              Good day,
+            </p>
+            <p
+              style={{
+                fontSize: "0.9375rem",
+                fontWeight: 600,
+                color: "var(--text-1)",
+                lineHeight: 1.2,
+              }}
+            >
               {user?.full_name?.split(" ")[0] || "User"}
             </p>
           </div>
         </div>
 
         <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
-          <button className="theme-toggle" onClick={toggle} aria-label="Toggle theme">
-            {theme === "light"
-              ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-              : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
-            }
+          <button
+            className="theme-toggle"
+            onClick={toggle}
+            aria-label="Toggle theme"
+          >
+            {theme === "light" ? (
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+              </svg>
+            ) : (
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <circle cx="12" cy="12" r="5" />
+                <line x1="12" y1="1" x2="12" y2="3" />
+                <line x1="12" y1="21" x2="12" y2="23" />
+                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+                <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+                <line x1="1" y1="12" x2="3" y2="12" />
+                <line x1="21" y1="12" x2="23" y2="12" />
+                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+                <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+              </svg>
+            )}
           </button>
           <button
             className="theme-toggle"
-            onClick={async () => { await logout(); navigate("/login"); }}
+            onClick={async () => {
+              await logout();
+              navigate("/login");
+            }}
             aria-label="Log out"
             style={{ color: "#E24B4A", borderColor: "#F09595" }}
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
             </svg>
           </button>
         </div>
       </div>
 
       {/* ── Role badge ── */}
-      <div style={{
-        display: "inline-flex", alignItems: "center", gap: "0.375rem",
-        background: "var(--badge-bg)", color: "var(--badge-text)",
-        fontSize: "0.75rem", fontWeight: 600,
-        padding: "0.3125rem 0.75rem",
-        borderRadius: "var(--r-full)",
-        marginBottom: "1.5rem",
-        textTransform: "capitalize",
-      }}>
+      <div
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          gap: "0.375rem",
+          background: "var(--badge-bg)",
+          color: "var(--badge-text)",
+          fontSize: "0.75rem",
+          fontWeight: 600,
+          padding: "0.3125rem 0.75rem",
+          borderRadius: "var(--r-full)",
+          marginBottom: "1.5rem",
+          textTransform: "capitalize",
+        }}
+      >
         {role}
       </div>
 
@@ -102,7 +291,9 @@ function DashboardContent() {
         onClick={() => setOpenSearch(true)}
         style={{
           width: "100%",
-          display: "flex", alignItems: "center", gap: "0.75rem",
+          display: "flex",
+          alignItems: "center",
+          gap: "0.75rem",
           padding: "0.875rem 1rem",
           background: "var(--bg-subtle)",
           border: "1px solid var(--border)",
@@ -113,26 +304,61 @@ function DashboardContent() {
           textAlign: "left",
         }}
       >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--text-3)" strokeWidth="2">
-          <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="var(--text-3)"
+          strokeWidth="2"
+        >
+          <circle cx="11" cy="11" r="8" />
+          <path d="m21 21-4.35-4.35" />
         </svg>
-        <span style={{ fontSize: "0.9375rem", color: "var(--text-3)", fontFamily: "var(--font-body)" }}>
+        <span
+          style={{
+            fontSize: "0.9375rem",
+            color: "var(--text-3)",
+            fontFamily: "var(--font-body)",
+          }}
+        >
           Search a location or route…
         </span>
       </button>
 
       {/* ── Quick links ── */}
       <div style={{ marginBottom: "1.75rem" }}>
-        <p style={{ fontSize: "0.8125rem", fontWeight: 600, color: "var(--text-3)", letterSpacing: "0.05em", textTransform: "uppercase", marginBottom: "0.875rem" }}>
+        <p
+          style={{
+            fontSize: "0.8125rem",
+            fontWeight: 600,
+            color: "var(--text-3)",
+            letterSpacing: "0.05em",
+            textTransform: "uppercase",
+            marginBottom: "0.875rem",
+          }}
+        >
           Quick navigate
         </p>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.625rem" }}>
-          {QUICK_LINKS.map(({ label, icon }) => (
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "1fr 1fr",
+            gap: "0.625rem",
+          }}
+        >
+          {QUICK_LINKS.map(({ label, icon, destination }) => (
             <button
               key={label}
-              onClick={() => setOpenSearch(true)}
+              onClick={() =>
+                navigate(
+                  `/navigation?destination=${encodeURIComponent(destination)}`,
+                )
+              }
               style={{
-                display: "flex", alignItems: "center", gap: "0.625rem",
+                display: "flex",
+                alignItems: "center",
+                gap: "0.625rem",
                 padding: "0.875rem",
                 background: "var(--bg-card)",
                 border: "1px solid var(--border)",
@@ -142,10 +368,24 @@ function DashboardContent() {
                 textAlign: "left",
               }}
             >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--text-2)" strokeWidth="1.75">
-                <path d={icon}/>
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="var(--text-2)"
+                strokeWidth="1.75"
+              >
+                <path d={icon} />
               </svg>
-              <span style={{ fontSize: "0.875rem", fontWeight: 500, color: "var(--text-1)", fontFamily: "var(--font-body)" }}>
+              <span
+                style={{
+                  fontSize: "0.875rem",
+                  fontWeight: 500,
+                  color: "var(--text-1)",
+                  fontFamily: "var(--font-body)",
+                }}
+              >
                 {label}
               </span>
             </button>
@@ -155,53 +395,111 @@ function DashboardContent() {
 
       {/* ── Map placeholder ── */}
       <div style={{ marginBottom: "1.75rem" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.875rem" }}>
-          <p style={{ fontSize: "0.8125rem", fontWeight: 600, color: "var(--text-3)", letterSpacing: "0.05em", textTransform: "uppercase" }}>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            marginBottom: "0.875rem",
+          }}
+        >
+          <p
+            style={{
+              fontSize: "0.8125rem",
+              fontWeight: 600,
+              color: "var(--text-3)",
+              letterSpacing: "0.05em",
+              textTransform: "uppercase",
+            }}
+          >
             Your location
           </p>
-          <button style={{
-            background: "none", border: "none", cursor: "pointer",
-            fontSize: "0.8125rem", color: "var(--accent)", fontFamily: "var(--font-body)", fontWeight: 500,
-          }}>
+          <button
+            style={{
+              background: "none",
+              border: "none",
+              cursor: "pointer",
+              fontSize: "0.8125rem",
+              color: "var(--accent)",
+              fontFamily: "var(--font-body)",
+              fontWeight: 500,
+            }}
+          >
             Refresh
           </button>
         </div>
-        <div className="cu-card" style={{
-          height: 200, display: "flex", flexDirection: "column",
-          alignItems: "center", justifyContent: "center", gap: "0.5rem",
-          background: "var(--bg-subtle)",
-        }}>
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--text-3)" strokeWidth="1.5">
-            <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/>
-            <circle cx="12" cy="9" r="2.5"/>
-          </svg>
-          <p style={{ fontSize: "0.875rem", color: "var(--text-3)" }}>Map will load here</p>
+        <div
+          className="cu-card"
+          style={{
+            height: 200,
+            overflow: "hidden",
+            padding: 0,
+          }}
+        >
+          <div
+            ref={mapContainerRef}
+            style={{
+              width: "100%",
+              height: "100%",
+            }}
+          />
         </div>
       </div>
 
       {/* ── Events ── */}
       <div>
-        <p style={{ fontSize: "0.8125rem", fontWeight: 600, color: "var(--text-3)", letterSpacing: "0.05em", textTransform: "uppercase", marginBottom: "0.875rem" }}>
+        <p
+          style={{
+            fontSize: "0.8125rem",
+            fontWeight: 600,
+            color: "var(--text-3)",
+            letterSpacing: "0.05em",
+            textTransform: "uppercase",
+            marginBottom: "0.875rem",
+          }}
+        >
           Happening today
         </p>
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.625rem" }}>
+        <div
+          style={{ display: "flex", flexDirection: "column", gap: "0.625rem" }}
+        >
           {EVENTS.map((ev) => (
-            <div key={ev.title} className="cu-card" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+            <div
+              key={ev.title}
+              className="cu-card"
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "flex-start",
+              }}
+            >
               <div>
-                <p style={{ fontWeight: 600, fontSize: "0.9375rem", color: "var(--text-1)", marginBottom: "0.25rem" }}>
+                <p
+                  style={{
+                    fontWeight: 600,
+                    fontSize: "0.9375rem",
+                    color: "var(--text-1)",
+                    marginBottom: "0.25rem",
+                  }}
+                >
                   {ev.title}
                 </p>
                 <p style={{ fontSize: "0.8125rem", color: "var(--text-3)" }}>
                   {ev.location} · {ev.time}
                 </p>
               </div>
-              <span style={{
-                fontSize: "0.6875rem", fontWeight: 600, padding: "0.2rem 0.625rem",
-                borderRadius: "var(--r-full)",
-                background: ev.tag === "Live" ? "#EAFAF1" : "var(--badge-bg)",
-                color: ev.tag === "Live" ? "#1A7A43" : "var(--badge-text)",
-                flexShrink: 0, marginLeft: "0.5rem",
-              }}>
+              <span
+                style={{
+                  fontSize: "0.6875rem",
+                  fontWeight: 600,
+                  padding: "0.2rem 0.625rem",
+                  borderRadius: "var(--r-full)",
+                  background: ev.tag === "Live" ? "#EAFAF1" : "var(--badge-bg)",
+                  color: ev.tag === "Live" ? "#1A7A43" : "var(--badge-text)",
+                  flexShrink: 0,
+                  marginLeft: "0.5rem",
+                }}
+              >
                 {ev.tag}
               </span>
             </div>
@@ -212,7 +510,9 @@ function DashboardContent() {
       <SearchModal
         isOpen={openSearch}
         onClose={() => setOpenSearch(false)}
-        onNavigate={(from, to) => navigate("/navigation", { state: { from, to } })}
+        onNavigate={(from, to) =>
+          navigate("/navigation", { state: { from, to } })
+        }
       />
     </div>
   );
