@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import MobileWrapper from "../components/MobileWrapper";
 import SearchModal from "../components/SearchModal";
 import { useAuth } from "../context/AuthContext";
@@ -50,7 +50,19 @@ const QUICK_LINKS = [
 
 function DashboardContent() {
   const [openSearch, setOpenSearch] = useState(false);
+
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const queryParams = new URLSearchParams(location.search);
+  const qrSource = queryParams.get("source");
+
+  useEffect(() => {
+    if (qrSource) {
+      setOpenSearch(true);
+    }
+  }, [qrSource]);
+
   const { user, logout, loading } = useAuth();
   const { theme, toggle } = useTheme();
 
@@ -71,7 +83,13 @@ function DashboardContent() {
     .toUpperCase();
 
   useEffect(() => {
-    if (!loading && !user) navigate("/login");
+    if (!loading && !user) {
+      navigate("/login", {
+        state: {
+          from: location,
+        },
+      });
+    }
   }, [loading, user, navigate]);
 
   useEffect(() => {
@@ -509,6 +527,7 @@ function DashboardContent() {
 
       <SearchModal
         isOpen={openSearch}
+        qrSource={qrSource}
         onClose={() => setOpenSearch(false)}
         onNavigate={(from, to) =>
           navigate("/navigation", { state: { from, to } })
