@@ -7,6 +7,25 @@ import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 // import "./theme.css";
 
+function calculateDistance(lat1, lon1, lat2, lon2) {
+  const R = 6371000;
+
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+  return R * c;
+}
+
 function calculateBearing(lat1, lon1, lat2, lon2) {
   const dLon = ((lon2 - lon1) * Math.PI) / 180;
 
@@ -35,6 +54,7 @@ function NavigationPage() {
   const [liveLocation, setLiveLocation] = useState(null);
   const [rawLocation, setRawLocation] = useState(null);
   const [navigationStarted, setNavigationStarted] = useState(false);
+  const [showArrivalModal, setShowArrivalModal] = useState(false);
   const userMarkerRef = useRef(null);
   const startMarkerRef = useRef(null);
   const endMarkerRef = useRef(null);
@@ -194,6 +214,41 @@ function NavigationPage() {
     fetchPath();
   }, [from, to, role]);
 
+  const handleStartNavigation = async () => {
+    if (!navigator.geolocation || !to) {
+      setNavigationStarted(true);
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        console.log("WATCH FIRED");
+        try {
+          const liveData = await liveLocationUpdate({
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+            destination: to,
+            route_coordinates: [],
+          });
+
+          const route = await findPath(
+            liveData.nearest_node,
+            to,
+            role || "visitor",
+          );
+
+          setPathResult(route);
+          setNavigationStarted(true);
+        } catch (err) {
+          console.error(err);
+          setNavigationStarted(true);
+        }
+      },
+      () => setNavigationStarted(true),
+      { enableHighAccuracy: true },
+    );
+  };
+
   useEffect(() => {
     if (
       !navigationStarted ||
@@ -208,13 +263,26 @@ function NavigationPage() {
             latitude: pos.coords.latitude,
             longitude: pos.coords.longitude,
           });
+          console.log("CALLING LIVE LOCATION API");
           const data = await liveLocationUpdate({
             latitude: pos.coords.latitude,
             longitude: pos.coords.longitude,
             destination: to,
             route_coordinates: latestPathRef.current?.coordinates || [],
           });
+          console.log("LIVE DATA", data);
           setLiveLocation(data);
+
+          if (
+            data.nearest_node &&
+            to &&
+            data.nearest_node.toLowerCase() === to.toLowerCase()
+          ) {
+            setShowArrivalModal(true);
+            setNavigationStarted(false);
+            return;
+          }
+
           if (data.rerouted && data.new_coordinates) {
             setPathResult((prev) => ({
               ...prev,
@@ -222,7 +290,9 @@ function NavigationPage() {
               coordinates: data.new_coordinates,
             }));
           }
-        } catch {}
+        } catch (err) {
+          console.error(err);
+        }
       },
       () => {},
       { enableHighAccuracy: true, maximumAge: 3000, timeout: 5000 },
@@ -565,7 +635,7 @@ function NavigationPage() {
           }}
         >
           <button
-            onClick={() => setNavigationStarted(true)}
+            onClick={handleStartNavigation}
             disabled={navigationStarted}
             style={{
               flex: 1,
@@ -695,6 +765,78 @@ function NavigationPage() {
                 </span>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+      {showArrivalModal && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(0,0,0,0.7)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 9999,
+            backdropFilter: "blur(6px)",
+          }}
+        >
+          <div
+            style={{
+              width: "90%",
+              maxWidth: "340px",
+              background: "var(--card)",
+              border: "1px solid var(--border)",
+              borderRadius: "20px",
+              padding: "2rem",
+              textAlign: "center",
+            }}
+          >
+            <div
+              style={{
+                fontSize: "3rem",
+                marginBottom: "1rem",
+              }}
+            >
+              🎉
+            </div>
+
+            <h2
+              style={{
+                color: "var(--text-1)",
+                marginBottom: "0.75rem",
+              }}
+            >
+              Destination Reached
+            </h2>
+
+            <p
+              style={{
+                color: "var(--text-2)",
+                marginBottom: "1.5rem",
+              }}
+            >
+              You have arrived at <b>{to}</b>
+            </p>
+
+            <button
+              onClick={() => {
+                setShowArrivalModal(false);
+                navigate("/dashboard");
+              }}
+              style={{
+                width: "100%",
+                padding: "0.9rem",
+                borderRadius: "12px",
+                border: "none",
+                background: "var(--accent)",
+                color: "#fff",
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              Return To Dashboard
+            </button>
           </div>
         </div>
       )}
