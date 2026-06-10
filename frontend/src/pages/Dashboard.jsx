@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import MobileWrapper from "../components/MobileWrapper";
+import QRScannerModal from "../components/QRScannerModal";
 import SearchModal from "../components/SearchModal";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
@@ -50,7 +51,21 @@ const QUICK_LINKS = [
 
 function DashboardContent() {
   const [openSearch, setOpenSearch] = useState(false);
+
+  const [openQR, setOpenQR] = useState(false);
+
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const queryParams = new URLSearchParams(location.search);
+  const qrSource = queryParams.get("source");
+
+  useEffect(() => {
+    if (qrSource) {
+      setOpenSearch(true);
+    }
+  }, [qrSource]);
+
   const { user, logout, loading } = useAuth();
   const { theme, toggle } = useTheme();
 
@@ -71,7 +86,13 @@ function DashboardContent() {
     .toUpperCase();
 
   useEffect(() => {
-    if (!loading && !user) navigate("/login");
+    if (!loading && !user) {
+      navigate("/login", {
+        state: {
+          from: location,
+        },
+      });
+    }
   }, [loading, user, navigate]);
 
   useEffect(() => {
@@ -205,6 +226,25 @@ function DashboardContent() {
         </div>
 
         <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+          <button
+            onClick={() => setOpenQR(true)}
+            className="theme-toggle"
+            title="Scan QR"
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <path d="M3 9V5a2 2 0 0 1 2-2h4" />
+              <path d="M15 3h4a2 2 0 0 1 2 2v4" />
+              <path d="M21 15v4a2 2 0 0 1-2 2h-4" />
+              <path d="M9 21H5a2 2 0 0 1-2-2v-4" />
+            </svg>
+          </button>
           <button
             className="theme-toggle"
             onClick={toggle}
@@ -509,11 +549,14 @@ function DashboardContent() {
 
       <SearchModal
         isOpen={openSearch}
+        qrSource={qrSource}
         onClose={() => setOpenSearch(false)}
         onNavigate={(from, to) =>
           navigate("/navigation", { state: { from, to } })
         }
       />
+
+      <QRScannerModal isOpen={openQR} onClose={() => setOpenQR(false)} />
     </div>
   );
 }

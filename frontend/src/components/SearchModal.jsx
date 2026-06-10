@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import api from "../utils/axios.config";
 import "./theme.css";
 
-export default function SearchModal({ isOpen, onClose, onNavigate }) {
+export default function SearchModal({ isOpen, qrSource, onClose, onNavigate }) {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [locations, setLocations] = useState([]);
@@ -13,14 +13,18 @@ export default function SearchModal({ isOpen, onClose, onNavigate }) {
 
   useEffect(() => {
     if (isOpen) {
-      setFrom(""); setTo(""); setError(""); setActiveField("from");
+      setFrom(qrSource || "");
+      setTo("");
+      setError("");
+      setActiveField(qrSource ? "to" : "from");
       fetchLocations();
     }
-  }, [isOpen]);
+  }, [isOpen, qrSource]);
 
   const fetchLocations = async () => {
     try {
-      setLoading(true); setError("");
+      setLoading(true);
+      setError("");
       const res = await api.get("/api/v1/locations/routing-points/");
       setLocations(res.data.points || []);
     } catch {
@@ -30,11 +34,18 @@ export default function SearchModal({ isOpen, onClose, onNavigate }) {
     }
   };
 
-  const filteredFrom = locations.filter(l => l.name.toLowerCase().includes(from.toLowerCase()) && l.name !== from);
-  const filteredTo   = locations.filter(l => l.name.toLowerCase().includes(to.toLowerCase())   && l.name !== to);
+  const filteredFrom = locations.filter(
+    (l) => l.name.toLowerCase().includes(from.toLowerCase()) && l.name !== from,
+  );
+  const filteredTo = locations.filter(
+    (l) => l.name.toLowerCase().includes(to.toLowerCase()) && l.name !== to,
+  );
 
   const handleNavigate = () => {
-    if (!from || !to) { setError("Please select both a starting point and destination."); return; }
+    if (!from || !to) {
+      setError("Please select both a starting point and destination.");
+      return;
+    }
     if (from.trim().toLowerCase() === to.trim().toLowerCase()) {
       setError("Starting point and destination can't be the same location.");
       return;
@@ -48,43 +59,94 @@ export default function SearchModal({ isOpen, onClose, onNavigate }) {
   return (
     <div
       ref={overlayRef}
-      onClick={(e) => { if (e.target === overlayRef.current) onClose(); }}
+      onClick={(e) => {
+        if (e.target === overlayRef.current) onClose();
+      }}
       style={{
-        position: "fixed", inset: 0, zIndex: 50,
+        position: "fixed",
+        inset: 0,
+        zIndex: 50,
         background: "rgba(10,22,40,0.5)",
-        display: "flex", alignItems: "flex-end",
+        display: "flex",
+        alignItems: "flex-end",
         padding: 0,
       }}
     >
-      <div style={{
-        width: "100%",
-        background: "var(--bg)",
-        borderRadius: "var(--r-xl) var(--r-xl) 0 0",
-        padding: "1.5rem",
-        border: "1px solid var(--border)",
-        borderBottom: "none",
-        maxHeight: "90dvh",
-        overflowY: "auto",
-      }}>
+      <div
+        style={{
+          width: "100%",
+          background: "var(--bg)",
+          borderRadius: "var(--r-xl) var(--r-xl) 0 0",
+          padding: "1.5rem",
+          border: "1px solid var(--border)",
+          borderBottom: "none",
+          maxHeight: "90dvh",
+          overflowY: "auto",
+        }}
+      >
         {/* Handle */}
-        <div style={{ width: 36, height: 4, background: "var(--border-mid)", borderRadius: 99, margin: "0 auto 1.25rem" }} />
+        <div
+          style={{
+            width: 36,
+            height: 4,
+            background: "var(--border-mid)",
+            borderRadius: 99,
+            margin: "0 auto 1.25rem",
+          }}
+        />
 
         {/* Header */}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "1.5rem" }}>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "flex-start",
+            marginBottom: "1.5rem",
+          }}
+        >
           <div>
-            <h2 style={{ fontFamily: "var(--font-display)", fontSize: "1.375rem", fontWeight: 800, color: "var(--text-1)", letterSpacing: "-0.02em" }}>
+            <h2
+              style={{
+                fontFamily: "var(--font-display)",
+                fontSize: "1.375rem",
+                fontWeight: 800,
+                color: "var(--text-1)",
+                letterSpacing: "-0.02em",
+              }}
+            >
               Find a route
             </h2>
-            <p style={{ fontSize: "0.875rem", color: "var(--text-3)", marginTop: "0.25rem" }}>
-              {locations.length > 0 ? `${locations.length} locations available` : "Loading…"}
+            <p
+              style={{
+                fontSize: "0.875rem",
+                color: "var(--text-3)",
+                marginTop: "0.25rem",
+              }}
+            >
+              {locations.length > 0
+                ? `${locations.length} locations available`
+                : "Loading…"}
             </p>
           </div>
           <button
             onClick={onClose}
-            style={{ background: "none", border: "none", cursor: "pointer", color: "var(--text-3)", padding: "0.25rem" }}
+            style={{
+              background: "none",
+              border: "none",
+              cursor: "pointer",
+              color: "var(--text-3)",
+              padding: "0.25rem",
+            }}
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M18 6 6 18M6 6l12 12"/>
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <path d="M18 6 6 18M6 6l12 12" />
             </svg>
           </button>
         </div>
@@ -92,50 +154,101 @@ export default function SearchModal({ isOpen, onClose, onNavigate }) {
         {/* Route visual connector */}
         <div style={{ position: "relative", marginBottom: "1rem" }}>
           {/* Vertical line */}
-          <div style={{
-            position: "absolute", left: "0.95rem", top: "2.75rem", width: 2, height: "calc(100% - 3.25rem)",
-            background: "var(--border)", zIndex: 0,
-          }} />
+          <div
+            style={{
+              position: "absolute",
+              left: "0.95rem",
+              top: "2.75rem",
+              width: 2,
+              height: "calc(100% - 3.25rem)",
+              background: "var(--border)",
+              zIndex: 0,
+            }}
+          />
 
           {/* From */}
           <div style={{ position: "relative", marginBottom: "0.75rem" }}>
-            <label className="cu-label" style={{ paddingLeft: "2rem" }}>From</label>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.625rem" }}>
-              <div style={{
-                width: 16, height: 16, borderRadius: "50%",
-                background: "var(--accent)", flexShrink: 0, zIndex: 1,
-              }} />
+            <label className="cu-label" style={{ paddingLeft: "2rem" }}>
+              {qrSource ? "Scanned Location" : "From"}
+            </label>
+            <div
+              style={{ display: "flex", alignItems: "center", gap: "0.625rem" }}
+            >
+              <div
+                style={{
+                  width: 16,
+                  height: 16,
+                  borderRadius: "50%",
+                  background: "var(--accent)",
+                  flexShrink: 0,
+                  zIndex: 1,
+                }}
+              />
               <input
                 className="cu-input"
                 value={from}
-                onChange={(e) => { setFrom(e.target.value); setActiveField("from"); setError(""); }}
+                readOnly={!!qrSource}
+                onChange={(e) => {
+                  setFrom(e.target.value);
+                  setActiveField("from");
+                  setError("");
+                }}
                 onFocus={() => setActiveField("from")}
                 placeholder="Starting point"
                 style={{ flex: 1 }}
               />
             </div>
             {activeField === "from" && from && filteredFrom.length > 0 && (
-              <div style={{
-                marginLeft: "1.625rem", marginTop: "0.375rem",
-                background: "var(--bg-card)", border: "1px solid var(--border)",
-                borderRadius: "var(--r-md)", overflow: "hidden", zIndex: 10,
-              }}>
+              <div
+                style={{
+                  marginLeft: "1.625rem",
+                  marginTop: "0.375rem",
+                  background: "var(--bg-card)",
+                  border: "1px solid var(--border)",
+                  borderRadius: "var(--r-md)",
+                  overflow: "hidden",
+                  zIndex: 10,
+                }}
+              >
                 {filteredFrom.slice(0, 6).map((loc) => (
                   <button
                     key={loc.name}
                     type="button"
-                    onClick={() => { setFrom(loc.name); setActiveField("to"); }}
+                    onClick={() => {
+                      setFrom(loc.name);
+                      setActiveField("to");
+                    }}
                     style={{
-                      width: "100%", textAlign: "left",
+                      width: "100%",
+                      textAlign: "left",
                       padding: "0.75rem 1rem",
-                      background: "none", border: "none",
+                      background: "none",
+                      border: "none",
                       borderBottom: "1px solid var(--border)",
                       cursor: "pointer",
                       fontFamily: "var(--font-body)",
                     }}
                   >
-                    <p style={{ fontSize: "0.875rem", fontWeight: 500, color: "var(--text-1)" }}>{loc.name}</p>
-                    {loc.description && <p style={{ fontSize: "0.75rem", color: "var(--text-3)", marginTop: "0.125rem" }}>{loc.description}</p>}
+                    <p
+                      style={{
+                        fontSize: "0.875rem",
+                        fontWeight: 500,
+                        color: "var(--text-1)",
+                      }}
+                    >
+                      {loc.name}
+                    </p>
+                    {loc.description && (
+                      <p
+                        style={{
+                          fontSize: "0.75rem",
+                          color: "var(--text-3)",
+                          marginTop: "0.125rem",
+                        }}
+                      >
+                        {loc.description}
+                      </p>
+                    )}
                   </button>
                 ))}
               </div>
@@ -144,43 +257,86 @@ export default function SearchModal({ isOpen, onClose, onNavigate }) {
 
           {/* To */}
           <div style={{ position: "relative" }}>
-            <label className="cu-label" style={{ paddingLeft: "2rem" }}>To</label>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.625rem" }}>
-              <div style={{
-                width: 16, height: 16, borderRadius: "3px",
-                background: "#E24B4A", flexShrink: 0, zIndex: 1,
-              }} />
+            <label className="cu-label" style={{ paddingLeft: "2rem" }}>
+              To
+            </label>
+            <div
+              style={{ display: "flex", alignItems: "center", gap: "0.625rem" }}
+            >
+              <div
+                style={{
+                  width: 16,
+                  height: 16,
+                  borderRadius: "3px",
+                  background: "#E24B4A",
+                  flexShrink: 0,
+                  zIndex: 1,
+                }}
+              />
               <input
                 className="cu-input"
                 value={to}
-                onChange={(e) => { setTo(e.target.value); setActiveField("to"); setError(""); }}
+                onChange={(e) => {
+                  setTo(e.target.value);
+                  setActiveField("to");
+                  setError("");
+                }}
                 onFocus={() => setActiveField("to")}
                 placeholder="Destination"
                 style={{ flex: 1 }}
               />
             </div>
             {activeField === "to" && to && filteredTo.length > 0 && (
-              <div style={{
-                marginLeft: "1.625rem", marginTop: "0.375rem",
-                background: "var(--bg-card)", border: "1px solid var(--border)",
-                borderRadius: "var(--r-md)", overflow: "hidden", zIndex: 10,
-              }}>
+              <div
+                style={{
+                  marginLeft: "1.625rem",
+                  marginTop: "0.375rem",
+                  background: "var(--bg-card)",
+                  border: "1px solid var(--border)",
+                  borderRadius: "var(--r-md)",
+                  overflow: "hidden",
+                  zIndex: 10,
+                }}
+              >
                 {filteredTo.slice(0, 6).map((loc) => (
                   <button
                     key={loc.name}
                     type="button"
-                    onClick={() => { setTo(loc.name); setActiveField(null); }}
+                    onClick={() => {
+                      setTo(loc.name);
+                      setActiveField(null);
+                    }}
                     style={{
-                      width: "100%", textAlign: "left",
+                      width: "100%",
+                      textAlign: "left",
                       padding: "0.75rem 1rem",
-                      background: "none", border: "none",
+                      background: "none",
+                      border: "none",
                       borderBottom: "1px solid var(--border)",
                       cursor: "pointer",
                       fontFamily: "var(--font-body)",
                     }}
                   >
-                    <p style={{ fontSize: "0.875rem", fontWeight: 500, color: "var(--text-1)" }}>{loc.name}</p>
-                    {loc.description && <p style={{ fontSize: "0.75rem", color: "var(--text-3)", marginTop: "0.125rem" }}>{loc.description}</p>}
+                    <p
+                      style={{
+                        fontSize: "0.875rem",
+                        fontWeight: 500,
+                        color: "var(--text-1)",
+                      }}
+                    >
+                      {loc.name}
+                    </p>
+                    {loc.description && (
+                      <p
+                        style={{
+                          fontSize: "0.75rem",
+                          color: "var(--text-3)",
+                          marginTop: "0.125rem",
+                        }}
+                      >
+                        {loc.description}
+                      </p>
+                    )}
                   </button>
                 ))}
               </div>
@@ -192,7 +348,18 @@ export default function SearchModal({ isOpen, onClose, onNavigate }) {
           <p className="cu-error" style={{ marginBottom: "1rem" }}>
             {error}{" "}
             {error.includes("load") && (
-              <button onClick={fetchLocations} style={{ background: "none", border: "none", color: "var(--accent)", cursor: "pointer", fontFamily: "var(--font-body)", fontSize: "0.8125rem", textDecoration: "underline" }}>
+              <button
+                onClick={fetchLocations}
+                style={{
+                  background: "none",
+                  border: "none",
+                  color: "var(--accent)",
+                  cursor: "pointer",
+                  fontFamily: "var(--font-body)",
+                  fontSize: "0.8125rem",
+                  textDecoration: "underline",
+                }}
+              >
                 Retry
               </button>
             )}
@@ -204,7 +371,10 @@ export default function SearchModal({ isOpen, onClose, onNavigate }) {
           className="cu-btn-primary"
           onClick={handleNavigate}
           disabled={!from || !to || loading}
-          style={{ marginTop: "0.5rem", opacity: (!from || !to || loading) ? 0.5 : 1 }}
+          style={{
+            marginTop: "0.5rem",
+            opacity: !from || !to || loading ? 0.5 : 1,
+          }}
         >
           {loading ? "Loading…" : "Start navigation →"}
         </button>

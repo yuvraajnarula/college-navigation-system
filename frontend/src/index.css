@@ -13,3 +13,51 @@ code {
   font-family:
     source-code-pro, Menlo, Monaco, Consolas, "Courier New", monospace;
 }
+
+@keyframes scanLine {
+  0% {
+    top: 10px;
+  }
+
+  50% {
+    top: calc(100% - 10px);
+  }
+
+  100% {
+    top: 10px;
+  }
+}
+
+#qr-reader {
+  width: 100% !important;
+  height: 100% !important;
+  border: none !important;
+}
+
+#qr-reader video {
+  width: 100vw !important;
+  height: 100vh !important;
+  object-fit: cover !important;
+}
+
+#qr-reader__dashboard {
+  display: none !important;
+}
+
+#qr-reader img {
+  display: none !important;
+}
+
+@keyframes scanLine {
+  0% {
+    top: 15px;
+  }
+
+  50% {
+    top: calc(100% - 15px);
+  }
+
+  100% {
+    top: 15px;
+  }
+}
