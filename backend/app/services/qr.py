@@ -1,0 +1,86 @@
+import uuid
+from app.db.connection import get_db
+
+
+class QRService:
+
+    def __init__(self):
+        self.db = get_db()
+
+    def get_all_qr_codes(self):
+        results = self.db.conn.execute("""
+            SELECT
+                id,
+                location_name,
+                location_id,
+                qr_data,
+                total_scans,
+                status,
+                created_at,
+                updated_at
+            FROM qr_codes
+            ORDER BY created_at DESC
+        """).fetchall()
+
+        qr_codes = []
+
+        for row in results:
+            qr_codes.append({
+                "id": row[0],
+                "location_name": row[1],
+                "location_id": row[2],
+                "qr_data": row[3],
+                "total_scans": row[4],
+                "status": row[5],
+                "created_at": row[6],
+                "updated_at": row[7]
+            })
+
+        return qr_codes
+
+    def create_qr(self, qr_data):
+        qr_id = str(uuid.uuid4())
+
+        qr_url = f"/dashboard?source={qr_data.location_name}"
+
+        self.db.conn.execute("""
+            INSERT INTO qr_codes (
+                id,
+                location_name,
+                location_id,
+                qr_data
+            )
+            VALUES (?, ?, ?, ?)
+        """, (
+            qr_id,
+            qr_data.location_name,
+            qr_data.location_id,
+            qr_url
+        ))
+
+        return qr_id
+
+    def delete_qr(self, qr_id: str):
+        self.db.conn.execute("""
+            DELETE FROM qr_codes
+            WHERE id = ?
+        """, (qr_id,))
+
+        return True
+
+    def regenerate_qr(self, qr_id: str):
+
+        self.db.conn.execute("""
+            UPDATE qr_codes
+            SET updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+        """, (qr_id,))
+
+        return True
+
+
+qr_service = QRService()
+
+
+def get_qr_service():
+    return qr_service

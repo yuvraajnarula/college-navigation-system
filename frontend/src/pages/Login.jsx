@@ -23,13 +23,17 @@ function LoginForm() {
     setError("");
     setLoading(true);
     try {
-      await login(form);
+      const response = await login(form);
 
-      const redirectTo =
-        (location.state?.from?.pathname || "/dashboard") +
-        (location.state?.from?.search || "");
+      if (response.user.role === "admin") {
+        navigate("/admin");
+      } else {
+        const redirectTo =
+          (location.state?.from?.pathname || "/dashboard") +
+          (location.state?.from?.search || "");
 
-      navigate(redirectTo);
+        navigate(redirectTo);
+      }
     } catch (err) {
       setError(
         err.response?.data?.detail || "Invalid credentials. Please try again.",
