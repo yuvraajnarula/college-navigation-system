@@ -2492,150 +2492,6 @@ const QRPage = ({ t }) => (
   </div>
 );
 
-// ─── LOCATIONS PAGE ───────────────────────────────────────────────────────────
-const LocationsPage = ({ t }) => {
-  const [search, setSearch] = useState("");
-  const filtered = MOCK.locations.filter((l) =>
-    l.name.toLowerCase().includes(search.toLowerCase()),
-  );
-  return (
-    <div>
-      <div
-        style={{
-          display: "flex",
-          gap: 12,
-          marginBottom: 20,
-          flexWrap: "wrap",
-          alignItems: "center",
-        }}
-      >
-        <Input
-          t={t}
-          placeholder="Search locations…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          icon={<Icon name="search" size={14} color="currentColor" />}
-          style={{ marginBottom: 0, flex: 1, minWidth: 200 }}
-        />
-        <Btn t={t} icon="plus">
-          Add Location
-        </Btn>
-      </div>
-      <Card t={t} style={{ padding: 0, overflow: "hidden" }}>
-        <div style={{ overflowX: "auto" }}>
-          <table
-            style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}
-          >
-            <thead>
-              <tr style={{ borderBottom: `1px solid ${t.border}` }}>
-                {[
-                  "Location",
-                  "Type",
-                  "Building",
-                  "Floor",
-                  "Status",
-                  "Last Updated",
-                  "Actions",
-                ].map((h) => (
-                  <th
-                    key={h}
-                    style={{
-                      textAlign: "left",
-                      padding: "14px 18px",
-                      fontSize: 11,
-                      color: t.textMuted,
-                      fontWeight: 600,
-                      letterSpacing: "0.06em",
-                      textTransform: "uppercase",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((loc) => (
-                <tr
-                  key={loc.id}
-                  style={{
-                    borderBottom: `1px solid ${t.border}`,
-                    transition: "background 0.15s",
-                  }}
-                  onMouseEnter={(e) =>
-                    (e.currentTarget.style.background = t.bgCardHover)
-                  }
-                  onMouseLeave={(e) =>
-                    (e.currentTarget.style.background = "transparent")
-                  }
-                >
-                  <td
-                    style={{
-                      padding: "14px 18px",
-                      fontWeight: 600,
-                      color: t.text,
-                    }}
-                  >
-                    {loc.name}
-                  </td>
-                  <td style={{ padding: "14px 18px" }}>
-                    <span
-                      style={{
-                        background: t.accentBg,
-                        color: t.accent,
-                        borderRadius: 6,
-                        padding: "2px 8px",
-                        fontSize: 11,
-                        fontWeight: 600,
-                      }}
-                    >
-                      {loc.type}
-                    </span>
-                  </td>
-                  <td style={{ padding: "14px 18px", color: t.textSecondary }}>
-                    {loc.building}
-                  </td>
-                  <td style={{ padding: "14px 18px", color: t.textSecondary }}>
-                    {loc.floor}
-                  </td>
-                  <td style={{ padding: "14px 18px" }}>
-                    <Badge status={loc.status} t={t} />
-                  </td>
-                  <td
-                    style={{
-                      padding: "14px 18px",
-                      color: t.textSecondary,
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {new Date(loc.lastUpdated).toLocaleDateString("en-IN", {
-                      day: "numeric",
-                      month: "short",
-                    })}
-                  </td>
-                  <td style={{ padding: "14px 18px" }}>
-                    <div style={{ display: "flex", gap: 6 }}>
-                      <Btn variant="ghost" size="sm" t={t} icon="edit" />
-                      <Btn
-                        variant="ghost"
-                        size="sm"
-                        t={t}
-                        icon="trash"
-                        style={{ color: t.error }}
-                      />
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-    </div>
-  );
-};
-
 // ─── MONITORING PAGE ──────────────────────────────────────────────────────────
 const MonitoringPage = ({ t }) => {
   const m = MOCK.monitoring;
@@ -3189,7 +3045,6 @@ const NAV = [
   { id: "analytics", label: "Analytics", icon: "analytics" },
   { id: "events", label: "Events", icon: "events", badge: "5" },
   { id: "qr", label: "QR Codes", icon: "qr" },
-  { id: "locations", label: "Locations", icon: "location" },
   { id: "monitoring", label: "Monitoring", icon: "monitor" },
   { id: "activity", label: "Activity", icon: "activity" },
 ];
@@ -3199,7 +3054,6 @@ const PAGE_TITLES = {
   analytics: "Analytics",
   events: "Event Management",
   qr: "QR Code Management",
-  locations: "Location Management",
   monitoring: "System Monitoring",
   activity: "User Activity",
 };
@@ -3329,7 +3183,7 @@ export default function AdminDashboard() {
         >
           Manage
         </div>
-        {NAV.slice(3, 6).map((n) => (
+        {NAV.slice(3, 5).map((n) => (
           <NavItem
             key={n.id}
             {...n}
@@ -3351,7 +3205,7 @@ export default function AdminDashboard() {
         >
           Logs
         </div>
-        {NAV.slice(6).map((n) => (
+        {NAV.slice(5).map((n) => (
           <NavItem
             key={n.id}
             {...n}
@@ -3679,7 +3533,6 @@ export default function AdminDashboard() {
               />
             )}
             {page === "qr" && <QRPage t={t} />}
-            {page === "locations" && <LocationsPage t={t} />}
             {page === "monitoring" && <MonitoringPage t={t} />}
             {page === "activity" && <ActivityPage t={t} />}
           </div>
