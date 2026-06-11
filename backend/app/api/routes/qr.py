@@ -1,19 +1,94 @@
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, HTTPException, Response
 import qrcode
 import io
 
-router = APIRouter(prefix = "/qr", tags=["QR"])
+from app.schemas.QR import QRCreate
+from app.services.qr import get_qr_service
+
+router = APIRouter(prefix="/qr", tags=["QR"])
+
+
+@router.get("")
+def get_qr_codes():
+    service = get_qr_service()
+    return service.get_all_qr_codes()
+
+
+@router.post("")
+def create_qr(qr: QRCreate):
+
+    service = get_qr_service()
+
+    qr_id = service.create_qr(qr)
+
+    return {
+        "success": True,
+        "qr_id": qr_id
+    }
+
+
+@router.delete("/{qr_id}")
+def delete_qr(qr_id: str):
+
+    service = get_qr_service()
+
+    try:
+
+        service.delete_qr(qr_id)
+
+        return {
+            "success": True
+        }
+
+    except Exception as e:
+
+        raise HTTPException(
+            status_code=500,
+            detail=str(e)
+        )
+
+
+@router.put("/{qr_id}/regenerate")
+def regenerate_qr(qr_id: str):
+
+    service = get_qr_service()
+
+    try:
+
+        service.regenerate_qr(qr_id)
+
+        return {
+            "success": True
+        }
+
+    except Exception as e:
+
+        raise HTTPException(
+            status_code=500,
+            detail=str(e)
+        )
+
 
 @router.get("/{location_id}")
 def generate_qr(location_id: str):
-    # Construct the URL the QR should point to
-    url = f"https://your-domain.com/navigate/{location_id}"
 
-    # Generate QR in memory
+    url = (
+        f"http://localhost:3000/"
+        f"dashboard?source={location_id}"
+    )
+
     qr_img = qrcode.make(url)
+
     buf = io.BytesIO()
-    qr_img.save(buf, format="PNG")
+
+    qr_img.save(
+        buf,
+        format="PNG"
+    )
+
     buf.seek(0)
 
-    # Return as PNG image
-    return Response(content=buf.getvalue(), media_type="image/png")
+    return Response(
+        content=buf.getvalue(),
+        media_type="image/png"
+    )

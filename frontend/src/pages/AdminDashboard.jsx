@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 
 // ─── MOCK DATA ───────────────────────────────────────────────────────────────
 const MOCK = {
@@ -2179,7 +2181,14 @@ const DeleteEventModal = ({ open, event, onClose, onConfirm, t }) => {
   );
 };
 
-const CreateEventModal = ({ open, onClose, t, onCreate, eventToEdit }) => {
+const CreateEventModal = ({
+  open,
+  onClose,
+  t,
+  onCreate,
+  eventToEdit,
+  locations,
+}) => {
   const [form, setForm] = useState({
     title: "",
     desc: "",
@@ -2188,6 +2197,7 @@ const CreateEventModal = ({ open, onClose, t, onCreate, eventToEdit }) => {
     start: "",
     end: "",
   });
+  const [dateError, setDateError] = useState("");
 
   useEffect(() => {
     if (eventToEdit) {
@@ -2203,7 +2213,14 @@ const CreateEventModal = ({ open, onClose, t, onCreate, eventToEdit }) => {
   }, [eventToEdit]);
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const handleSubmit = async () => {
+    if (dateError) {
+      return;
+    }
     try {
+      if (form.start && form.end && form.start > form.end) {
+        alert("Start date cannot be after end date");
+        return;
+      }
       const url = eventToEdit
         ? `http://localhost:8000/api/v1/events/${eventToEdit.id}`
         : "http://localhost:8000/api/v1/events";
@@ -2282,13 +2299,53 @@ const CreateEventModal = ({ open, onClose, t, onCreate, eventToEdit }) => {
           onBlur={(e) => (e.target.style.borderColor = t.border)}
         />
       </div>
-      <Input
-        t={t}
-        label="Location"
-        placeholder="e.g. Main Auditorium"
-        value={form.location}
-        onChange={set("location")}
-      />
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <label
+          style={{
+            fontSize: 12,
+            fontWeight: 600,
+            color: t.text,
+          }}
+        >
+          Location
+        </label>
+
+        <select
+          value={form.location}
+          onChange={(e) =>
+            setForm((prev) => ({
+              ...prev,
+              location: e.target.value,
+            }))
+          }
+          style={{
+            width: "100%",
+            padding: "10px 14px",
+            background: t.bgInput,
+            border: `1px solid ${t.border}`,
+            borderRadius: 10,
+            color: t.text,
+            fontSize: 13,
+            outline: "none",
+            boxSizing: "border-box",
+          }}
+        >
+          <option value="">Select Location</option>
+
+          {locations.map((location) => (
+            <option
+              key={location.name}
+              value={location.name}
+              style={{
+                backgroundColor: "#1f2937",
+                color: "#ffffff",
+              }}
+            >
+              {location.name}
+            </option>
+          ))}
+        </select>
+      </div>
       <div style={{ marginBottom: 16 }}>
         <label
           style={{
@@ -2317,7 +2374,14 @@ const CreateEventModal = ({ open, onClose, t, onCreate, eventToEdit }) => {
           }}
         >
           {["Cultural", "Academic", "Sports", "Tech", "Social"].map((c) => (
-            <option key={c} value={c}>
+            <option
+              key={c}
+              value={c}
+              style={{
+                backgroundColor: "#1f2937",
+                color: "#ffffff",
+              }}
+            >
               {c}
             </option>
           ))}
@@ -2329,15 +2393,54 @@ const CreateEventModal = ({ open, onClose, t, onCreate, eventToEdit }) => {
           label="Start Date"
           type="date"
           value={form.start}
-          onChange={set("start")}
+          onChange={(e) => {
+            const value = e.target.value;
+
+            setForm((prev) => ({
+              ...prev,
+              start: value,
+            }));
+
+            if (form.end && value > form.end) {
+              setDateError("Start date cannot be after end date");
+            } else {
+              setDateError("");
+            }
+          }}
         />
         <Input
           t={t}
           label="End Date"
           type="date"
           value={form.end}
-          onChange={set("end")}
+          min={form.start}
+          onChange={(e) => {
+            const value = e.target.value;
+
+            setForm((prev) => ({
+              ...prev,
+              end: value,
+            }));
+
+            if (form.start && value < form.start) {
+              setDateError("End date cannot be before start date");
+            } else {
+              setDateError("");
+            }
+          }}
         />
+        {dateError && (
+          <div
+            style={{
+              color: "#ef4444",
+              fontSize: 12,
+              marginTop: 4,
+              fontWeight: 500,
+            }}
+          >
+            {dateError}
+          </div>
+        )}
       </div>
       <div style={{ marginBottom: 20 }}>
         <label
@@ -2387,110 +2490,325 @@ const CreateEventModal = ({ open, onClose, t, onCreate, eventToEdit }) => {
 };
 
 // ─── QR PAGE ─────────────────────────────────────────────────────────────────
-const QRPage = ({ t }) => (
-  <div>
-    <div
-      style={{
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        marginBottom: 20,
-        flexWrap: "wrap",
-        gap: 12,
-      }}
-    >
-      <div style={{ fontSize: 13, color: t.textMuted }}>
-        {MOCK.qrCodes.filter((q) => q.status === "active").length} of{" "}
-        {MOCK.qrCodes.length} QR codes active
+const QRPage = ({ t, addToast, locations }) => {
+  const [qrCodes, setQrCodes] = useState([]);
+  const [showGenerateModal, setShowGenerateModal] = useState(false);
+  const [selectedLocation, setSelectedLocation] = useState("");
+
+  const loadQRCodes = async () => {
+    try {
+      const res = await fetch("http://localhost:8000/api/v1/qr");
+      const data = await res.json();
+
+      const formatted = data.map((qr) => ({
+        id: qr.id,
+        location: qr.location_name,
+        status: qr.status,
+        generated: qr.created_at,
+        scans: qr.total_scans,
+      }));
+
+      setQrCodes(formatted);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  useEffect(() => {
+    loadQRCodes();
+  }, []);
+
+  return (
+    <div>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          marginBottom: 20,
+          flexWrap: "wrap",
+          gap: 12,
+        }}
+      >
+        <div style={{ fontSize: 13, color: t.textMuted }}>
+          {qrCodes.filter((q) => q.status === "active").length} of{" "}
+          {qrCodes.length} QR codes active
+        </div>
+        <Btn t={t} icon="plus" onClick={() => setShowGenerateModal(true)}>
+          Generate QR Code
+        </Btn>
       </div>
-      <Btn t={t} icon="plus">
-        Generate QR Code
-      </Btn>
-    </div>
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))",
-        gap: 16,
-      }}
-    >
-      {MOCK.qrCodes.map((qr) => (
-        <Card key={qr.id} t={t} hover>
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "flex-start",
-              marginBottom: 16,
-            }}
-          >
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))",
+          gap: 16,
+        }}
+      >
+        {qrCodes.map((qr) => (
+          <Card key={qr.id} t={t} hover>
             <div
               style={{
-                width: 52,
-                height: 52,
-                background: t.bgInput,
-                borderRadius: 10,
                 display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
+                justifyContent: "space-between",
+                alignItems: "flex-start",
+                marginBottom: 16,
               }}
             >
-              <Icon name="qr" size={26} color={t.accent} />
+              <div
+                style={{
+                  width: 52,
+                  height: 52,
+                  background: t.bgInput,
+                  borderRadius: 10,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Icon name="qr" size={26} color={t.accent} />
+              </div>
+              <Badge status={qr.status} t={t} />
             </div>
-            <Badge status={qr.status} t={t} />
-          </div>
-          <div
-            style={{
-              fontSize: 14,
-              fontWeight: 700,
-              color: t.text,
-              marginBottom: 4,
-            }}
-          >
-            {qr.location}
-          </div>
-          <div style={{ fontSize: 11, color: t.textMuted, marginBottom: 6 }}>
-            Generated{" "}
-            {new Date(qr.generated).toLocaleDateString("en-IN", {
-              day: "numeric",
-              month: "short",
-              year: "numeric",
-            })}
-          </div>
+            <div
+              style={{
+                fontSize: 14,
+                fontWeight: 700,
+                color: t.text,
+                marginBottom: 4,
+              }}
+            >
+              {qr.location}
+            </div>
+            <div style={{ fontSize: 11, color: t.textMuted, marginBottom: 6 }}>
+              Generated{" "}
+              {new Date(qr.generated).toLocaleDateString("en-IN", {
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+              })}
+            </div>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                marginBottom: 16,
+              }}
+            >
+              <span style={{ fontSize: 11, color: t.textMuted }}>
+                Total scans:
+              </span>
+              <span style={{ fontSize: 13, color: t.text, fontWeight: 700 }}>
+                {qr.scans}
+              </span>
+            </div>
+            <div style={{ display: "flex", gap: 8 }}>
+              <Btn
+                variant="secondary"
+                size="sm"
+                t={t}
+                icon="download"
+                style={{ flex: 1, justifyContent: "center" }}
+                onClick={async () => {
+                  try {
+                    const response = await fetch(
+                      `http://localhost:8000/api/v1/qr/${encodeURIComponent(qr.location)}`,
+                    );
+
+                    if (!response.ok) {
+                      throw new Error("Failed to download QR");
+                    }
+
+                    const blob = await response.blob();
+
+                    const url = window.URL.createObjectURL(blob);
+
+                    const link = document.createElement("a");
+                    link.href = url;
+                    link.download = `${qr.location}.png`;
+
+                    document.body.appendChild(link);
+                    link.click();
+                    link.remove();
+
+                    window.URL.revokeObjectURL(url);
+
+                    addToast("QR downloaded", "success");
+                  } catch (err) {
+                    console.error(err);
+                    addToast("Failed to download QR", "error");
+                  }
+                }}
+              >
+                Download
+              </Btn>
+              <Btn
+                variant="ghost"
+                size="sm"
+                t={t}
+                icon="refresh"
+                onClick={async () => {
+                  try {
+                    const response = await fetch(
+                      `http://localhost:8000/api/v1/qr/${qr.id}/regenerate`,
+                      {
+                        method: "PUT",
+                      },
+                    );
+
+                    if (!response.ok) {
+                      throw new Error("Failed to regenerate");
+                    }
+
+                    await loadQRCodes();
+
+                    addToast("QR regenerated", "success");
+                  } catch (err) {
+                    console.error(err);
+                    addToast("Failed to regenerate QR", "error");
+                  }
+                }}
+              >
+                <Btn
+                  variant="ghost"
+                  size="sm"
+                  t={t}
+                  icon="trash"
+                  onClick={async () => {
+                    try {
+                      const response = await fetch(
+                        `http://localhost:8000/api/v1/qr/${qr.id}`,
+                        {
+                          method: "DELETE",
+                        },
+                      );
+
+                      if (!response.ok) {
+                        throw new Error("Delete failed");
+                      }
+
+                      await loadQRCodes();
+
+                      addToast("QR deleted", "success");
+                    } catch (err) {
+                      console.error(err);
+                      addToast("Failed to delete QR", "error");
+                    }
+                  }}
+                >
+                  Delete
+                </Btn>
+                Regen
+              </Btn>
+            </div>
+          </Card>
+        ))}
+      </div>
+      {showGenerateModal && (
+        <Modal
+          open={showGenerateModal}
+          onClose={() => {
+            setShowGenerateModal(false);
+            setSelectedLocation("");
+          }}
+          title="Generate QR Code"
+          t={t}
+        >
           <div
             style={{
               display: "flex",
-              alignItems: "center",
-              gap: 6,
-              marginBottom: 16,
+              flexDirection: "column",
+              gap: 16,
             }}
           >
-            <span style={{ fontSize: 11, color: t.textMuted }}>
-              Total scans:
-            </span>
-            <span style={{ fontSize: 13, color: t.text, fontWeight: 700 }}>
-              {qr.scans}
-            </span>
-          </div>
-          <div style={{ display: "flex", gap: 8 }}>
+            <div style={{ marginBottom: 16 }}>
+              <label
+                style={{
+                  display: "block",
+                  fontSize: 12,
+                  color: t.textSecondary,
+                  marginBottom: 6,
+                  fontWeight: 500,
+                }}
+              >
+                Location
+              </label>
+
+              <select
+                value={selectedLocation}
+                onChange={(e) => setSelectedLocation(e.target.value)}
+                style={{
+                  width: "100%",
+                  padding: "10px 14px",
+                  background: t.bgInput,
+                  border: `1px solid ${t.border}`,
+                  borderRadius: 10,
+                  color: t.text,
+                  fontSize: 13,
+                  outline: "none",
+                  boxSizing: "border-box",
+                }}
+              >
+                <option value="">Select Location</option>
+
+                {locations.map((location) => (
+                  <option
+                    key={location.name}
+                    value={location.name}
+                    style={{
+                      backgroundColor: "#1f2937",
+                      color: "#ffffff",
+                    }}
+                  >
+                    {location.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <Btn
-              variant="secondary"
-              size="sm"
               t={t}
-              icon="download"
-              style={{ flex: 1, justifyContent: "center" }}
+              onClick={async () => {
+                try {
+                  const response = await fetch(
+                    "http://localhost:8000/api/v1/qr",
+                    {
+                      method: "POST",
+                      headers: {
+                        "Content-Type": "application/json",
+                      },
+                      body: JSON.stringify({
+                        location_name: selectedLocation,
+                        location_id: selectedLocation,
+                      }),
+                    },
+                  );
+
+                  if (!response.ok) {
+                    throw new Error("Create failed");
+                  }
+
+                  await loadQRCodes();
+
+                  setShowGenerateModal(false);
+                  setSelectedLocation("");
+
+                  addToast("QR generated successfully", "success");
+                } catch (err) {
+                  console.error(err);
+                  addToast("Failed to generate QR", "error");
+                }
+              }}
             >
-              Download
-            </Btn>
-            <Btn variant="ghost" size="sm" t={t} icon="refresh">
-              Regen
+              Generate
             </Btn>
           </div>
-        </Card>
-      ))}
+        </Modal>
+      )}
     </div>
-  </div>
-);
+  );
+};
 
 // ─── MONITORING PAGE ──────────────────────────────────────────────────────────
 const MonitoringPage = ({ t }) => {
@@ -3071,10 +3389,51 @@ export default function AdminDashboard() {
   const [toasts, setToasts] = useState([]);
   const [eventRefreshKey, setEventRefreshKey] = useState(0);
 
+  const routerNavigate = useNavigate();
+  const { user, isLoading } = useAuth();
+
+  const [locations, setLocations] = useState([]);
+
+  const loadLocations = async () => {
+    try {
+      const res = await fetch(
+        "http://localhost:8000/api/v1/locations/routing-points",
+        {
+          credentials: "include",
+        },
+      );
+
+      if (!res.ok) {
+        throw new Error("Failed to load locations");
+      }
+
+      const data = await res.json();
+
+      setLocations(data.points || []);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
   const t = themes[mode];
+  useEffect(() => {
+    if (isLoading) return;
+
+    if (!user) {
+      routerNavigate("/login");
+      return;
+    }
+
+    if (user.role !== "admin") {
+      routerNavigate("/dashboard");
+    }
+  }, [user, isLoading, routerNavigate]);
 
   useEffect(() => {
     const timer = setTimeout(() => setLoading(false), 1400);
+
+    loadLocations();
+
     return () => clearTimeout(timer);
   }, []);
 
@@ -3532,7 +3891,9 @@ export default function AdminDashboard() {
                 onViewRequest={setViewEvent}
               />
             )}
-            {page === "qr" && <QRPage t={t} />}
+            {page === "qr" && (
+              <QRPage t={t} addToast={addToast} locations={locations} />
+            )}
             {page === "monitoring" && <MonitoringPage t={t} />}
             {page === "activity" && <ActivityPage t={t} />}
           </div>
@@ -3586,6 +3947,7 @@ export default function AdminDashboard() {
       <CreateEventModal
         open={showEventModal}
         eventToEdit={editingEvent}
+        locations={locations}
         onCreate={() => {
           addToast(
             editingEvent
