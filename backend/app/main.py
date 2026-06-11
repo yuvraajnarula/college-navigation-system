@@ -4,6 +4,7 @@ from app.api.routes import index, qr, session, path
 from app.core.redis import redis_manager
 from app.db.connection import get_db
 from app.services.ratelimiter import rate_limiter
+from app.api.routes import event
 
 
 app = FastAPI(
@@ -41,3 +42,4 @@ app.include_router(index.router, prefix="/api/v1")
 app.include_router(qr.router, prefix="/api/v1")
 app.include_router(session.router, prefix="/api/v1")
 app.include_router(path.router, prefix="/api/v1")
+app.include_router(event.router, prefix="/api/v1")

@@ -1,0 +1,26 @@
+from pydantic import BaseModel
+from datetime import datetime
+from typing import Optional
+
+
+class EventCreate(BaseModel):
+    title: str
+    description: Optional[str] = None
+    location: str
+    category: Optional[str] = None
+    start_time: datetime
+    end_time: datetime
+
+
+class EventResponse(BaseModel):
+    id: str
+    title: str
+    description: Optional[str]
+    location: str
+    category: Optional[str]
+    start_time: datetime
+    end_time: datetime
+    status: str
+    attendees: int
+    created_at: datetime
+    

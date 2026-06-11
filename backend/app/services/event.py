@@ -1,0 +1,119 @@
+import uuid
+from datetime import datetime
+from app.db.connection import get_db
+
+
+class EventService:
+
+    def __init__(self):
+        self.db = get_db()
+
+    def get_all_events(self):
+        results = self.db.conn.execute("""
+            SELECT
+                id,
+                title,
+                description,
+                location,
+                category,
+                start_time,
+                end_time,
+                attendees,
+                created_at
+            FROM events
+            ORDER BY start_time ASC
+        """).fetchall()
+
+        events = []
+
+        for row in results:
+
+            start_time = datetime.fromisoformat(str(row[5]))
+            end_time = datetime.fromisoformat(str(row[6]))
+            now = datetime.now()
+
+            if now < start_time:
+                status = "upcoming"
+            elif start_time <= now <= end_time:
+                status = "live"
+            else:
+                status = "ended"
+
+            events.append({
+                "id": row[0],
+                "title": row[1],
+                "description": row[2],
+                "location": row[3],
+                "category": row[4],
+                "start_time": row[5],
+                "end_time": row[6],
+                "status": status,
+                "attendees": row[7],
+                "created_at": row[8]
+            })
+
+        return events
+
+    def create_event(self, event_data):
+        event_id = str(uuid.uuid4())
+
+        self.db.conn.execute("""
+            INSERT INTO events (
+                id,
+                title,
+                description,
+                location,
+                category,
+                start_time,
+                end_time
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, (
+            event_id,
+            event_data.title,
+            event_data.description,
+            event_data.location,
+            event_data.category,
+            event_data.start_time,
+            event_data.end_time
+        ))
+
+        return event_id
+
+    def delete_event(self, event_id: str):
+        self.db.conn.execute("""
+            DELETE FROM events
+            WHERE id = ?
+        """, (event_id,))
+
+        return True
+
+    def update_event(self, event_id: str, event_data):
+        self.db.conn.execute("""
+            UPDATE events
+            SET
+                title = ?,
+                description = ?,
+                location = ?,
+                category = ?,
+                start_time = ?,
+                end_time = ?
+            WHERE id = ?
+        """, (
+            event_data.title,
+            event_data.description,
+            event_data.location,
+            event_data.category,
+            event_data.start_time,
+            event_data.end_time,
+            event_id
+        ))
+
+        return True
+
+
+event_service = EventService()
+
+
+def get_event_service():
+    return event_service
