@@ -1751,15 +1751,33 @@ const AnalyticsPage = ({ t }) => (
 );
 
 // ─── EVENTS PAGE ─────────────────────────────────────────────────────────────
-const EventsPage = ({ t, onAddEvent }) => {
+const EventsPage = ({ t, onAddEvent, addToast }) => {
+  const [events, setEvents] = useState([]);
+  const [loadingEvents, setLoadingEvents] = useState(true);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [page, setPage] = useState(1);
 
-  const filtered = MOCK.events.filter(
+  const loadEvents = async () => {
+    try {
+      const res = await fetch("http://localhost:8000/api/v1/events");
+
+      const data = await res.json();
+
+      setEvents(data);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  useEffect(() => {
+    loadEvents();
+  }, []);
+
+  const filtered = events.filter(
     (e) =>
       (filter === "all" || e.status === filter) &&
-      e.name.toLowerCase().includes(search.toLowerCase()),
+      e.title.toLowerCase().includes(search.toLowerCase()),
   );
 
   return (
@@ -1874,7 +1892,7 @@ const EventsPage = ({ t, onAddEvent }) => {
                         color: t.text,
                       }}
                     >
-                      {ev.name}
+                      {ev.title}
                     </td>
                     <td
                       style={{ padding: "14px 18px", color: t.textSecondary }}
@@ -1888,7 +1906,7 @@ const EventsPage = ({ t, onAddEvent }) => {
                         whiteSpace: "nowrap",
                       }}
                     >
-                      {new Date(ev.date).toLocaleDateString("en-IN", {
+                      {new Date(ev.start_time).toLocaleDateString("en-IN", {
                         day: "numeric",
                         month: "short",
                         year: "numeric",
@@ -1917,6 +1935,31 @@ const EventsPage = ({ t, onAddEvent }) => {
                           t={t}
                           icon="trash"
                           style={{ color: t.error }}
+                          onClick={async () => {
+                            if (!window.confirm(`Delete "${ev.title}"?`)) {
+                              return;
+                            }
+
+                            try {
+                              const res = await fetch(
+                                `http://localhost:8000/api/v1/events/${ev.id}`,
+                                {
+                                  method: "DELETE",
+                                },
+                              );
+
+                              if (!res.ok) {
+                                throw new Error("Delete failed");
+                              }
+
+                              await loadEvents();
+
+                              addToast("Event deleted successfully", "success");
+                            } catch (err) {
+                              console.error(err);
+                              addToast("Failed to delete event", "error");
+                            }
+                          }}
                         />
                       </div>
                     </td>
@@ -1936,7 +1979,7 @@ const EventsPage = ({ t, onAddEvent }) => {
           }}
         >
           <span style={{ fontSize: 12, color: t.textMuted }}>
-            {filtered.length} of {MOCK.events.length} events
+            {filtered.length} of {events.length} events
           </span>
           <div style={{ display: "flex", gap: 6 }}>
             {[1, 2, 3].map((p) => (
@@ -1966,7 +2009,7 @@ const EventsPage = ({ t, onAddEvent }) => {
 };
 
 // ─── CREATE EVENT MODAL ───────────────────────────────────────────────────────
-const CreateEventModal = ({ open, onClose, t }) => {
+const CreateEventModal = ({ open, onClose, t, onCreate }) => {
   const [form, setForm] = useState({
     title: "",
     desc: "",
@@ -1976,6 +2019,37 @@ const CreateEventModal = ({ open, onClose, t }) => {
     end: "",
   });
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+  const handleSubmit = async () => {
+    try {
+      const response = await fetch("http://localhost:8000/api/v1/events", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          title: form.title,
+          description: form.desc,
+          location: form.location,
+          category: form.category,
+          start_time: form.start,
+          end_time: form.end,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to create event");
+      }
+
+      if (onCreate) {
+        onCreate();
+      }
+
+      onClose();
+    } catch (err) {
+      console.error(err);
+      alert("Failed to create event");
+    }
+  };
   return (
     <Modal open={open} onClose={onClose} title="Create Event" t={t}>
       <Input
@@ -2115,7 +2189,7 @@ const CreateEventModal = ({ open, onClose, t }) => {
         <Btn variant="secondary" t={t} onClick={onClose}>
           Cancel
         </Btn>
-        <Btn t={t} icon="check" onClick={onClose}>
+        <Btn t={t} icon="check" onClick={handleSubmit}>
           Create Event
         </Btn>
       </div>
@@ -3395,7 +3469,11 @@ export default function AdminDashboard() {
             {page === "overview" && <OverviewPage t={t} loading={loading} />}
             {page === "analytics" && <AnalyticsPage t={t} />}
             {page === "events" && (
-              <EventsPage t={t} onAddEvent={() => setShowEventModal(true)} />
+              <EventsPage
+                t={t}
+                onAddEvent={() => setShowEventModal(true)}
+                addToast={addToast}
+              />
             )}
             {page === "qr" && <QRPage t={t} />}
             {page === "locations" && <LocationsPage t={t} />}
@@ -3451,9 +3529,11 @@ export default function AdminDashboard() {
 
       <CreateEventModal
         open={showEventModal}
+        onCreate={() => {
+          addToast("Event created successfully!", "success");
+        }}
         onClose={() => {
           setShowEventModal(false);
-          addToast("Event created successfully!", "success");
         }}
         t={t}
       />

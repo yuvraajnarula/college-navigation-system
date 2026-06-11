@@ -43,11 +43,105 @@ class DatabaseService:
                 FOREIGN KEY (user_uuid) REFERENCES users(uuid)
             )
         """)
+
+        # Create events table
+        self.conn.execute("""
+            CREATE TABLE IF NOT EXISTS events (
+                id VARCHAR PRIMARY KEY,
+                title VARCHAR NOT NULL,
+                description TEXT,
+                location VARCHAR NOT NULL,
+                category VARCHAR,
+                start_time TIMESTAMP,
+                end_time TIMESTAMP,
+                status VARCHAR DEFAULT 'upcoming',
+                attendees INTEGER DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
+        # Create QR codes table
+        self.conn.execute("""
+            CREATE TABLE IF NOT EXISTS qr_codes (
+                id VARCHAR PRIMARY KEY,
+                location_name VARCHAR NOT NULL,
+                location_id VARCHAR,
+                qr_data TEXT NOT NULL,
+                total_scans INTEGER DEFAULT 0,
+                status VARCHAR DEFAULT 'active',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
+        # Create scan logs table
+        self.conn.execute("""
+            CREATE TABLE IF NOT EXISTS scan_logs (
+                id VARCHAR PRIMARY KEY,
+                user_uuid VARCHAR,
+                qr_id VARCHAR,
+                location_name VARCHAR,
+                scanned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_uuid) REFERENCES users(uuid),
+                FOREIGN KEY (qr_id) REFERENCES qr_codes(id)
+            )
+        """)
+
+        # Create navigation logs table
+        self.conn.execute("""
+            CREATE TABLE IF NOT EXISTS navigation_logs (
+                id VARCHAR PRIMARY KEY,
+                user_uuid VARCHAR,
+                start_location VARCHAR NOT NULL,
+                end_location VARCHAR NOT NULL,
+                started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                completed_at TIMESTAMP,
+                FOREIGN KEY (user_uuid) REFERENCES users(uuid)
+            )
+        """)
+
+        # Create activity logs table
+        self.conn.execute("""
+            CREATE TABLE IF NOT EXISTS activity_logs (
+                id VARCHAR PRIMARY KEY,
+                user_uuid VARCHAR,
+                action_type VARCHAR NOT NULL,
+                description TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_uuid) REFERENCES users(uuid)
+            )
+        """)
         
         # Create indexes
         self.conn.execute("CREATE INDEX IF NOT EXISTS idx_users_email ON users(email)")
         self.conn.execute("CREATE INDEX IF NOT EXISTS idx_users_username ON users(username)")
         self.conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_user ON user_sessions(user_uuid)")
+        self.conn.execute("CREATE INDEX IF NOT EXISTS idx_events_status ON events(status)")
+
+        self.conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_qr_status
+            ON qr_codes(status)
+        """)
+
+        self.conn.execute(""" 
+            CREATE INDEX IF NOT EXISTS idx_scan_user
+            ON scan_logs(user_uuid)
+        """)
+
+        self.conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_scan_qr
+            ON scan_logs(qr_id)
+        """)
+
+        self.conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_nav_user
+            ON navigation_logs(user_uuid)
+        """)
+
+        self.conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_activity_user
+            ON activity_logs(user_uuid)
+        """)
         
         # Default users
         self._create_default_users()
