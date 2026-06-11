@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 from app.db.connection import get_db
 
 
@@ -17,7 +18,6 @@ class EventService:
                 category,
                 start_time,
                 end_time,
-                status,
                 attendees,
                 created_at
             FROM events
@@ -27,6 +27,18 @@ class EventService:
         events = []
 
         for row in results:
+
+            start_time = datetime.fromisoformat(str(row[5]))
+            end_time = datetime.fromisoformat(str(row[6]))
+            now = datetime.now()
+
+            if now < start_time:
+                status = "upcoming"
+            elif start_time <= now <= end_time:
+                status = "live"
+            else:
+                status = "ended"
+
             events.append({
                 "id": row[0],
                 "title": row[1],
@@ -35,9 +47,9 @@ class EventService:
                 "category": row[4],
                 "start_time": row[5],
                 "end_time": row[6],
-                "status": row[7],
-                "attendees": row[8],
-                "created_at": row[9]
+                "status": status,
+                "attendees": row[7],
+                "created_at": row[8]
             })
 
         return events
@@ -73,6 +85,29 @@ class EventService:
             DELETE FROM events
             WHERE id = ?
         """, (event_id,))
+
+        return True
+
+    def update_event(self, event_id: str, event_data):
+        self.db.conn.execute("""
+            UPDATE events
+            SET
+                title = ?,
+                description = ?,
+                location = ?,
+                category = ?,
+                start_time = ?,
+                end_time = ?
+            WHERE id = ?
+        """, (
+            event_data.title,
+            event_data.description,
+            event_data.location,
+            event_data.category,
+            event_data.start_time,
+            event_data.end_time,
+            event_id
+        ))
 
         return True
 

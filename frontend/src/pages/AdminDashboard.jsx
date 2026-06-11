@@ -1293,7 +1293,7 @@ const Toast = ({ toasts, t }) => (
       <div
         key={toast.id}
         style={{
-          background: t.bgCard,
+          background: t.modalBg,
           border: `1px solid ${toast.type === "success" ? t.success : toast.type === "error" ? t.error : t.border}`,
           borderRadius: 12,
           padding: "12px 18px",
@@ -1303,6 +1303,8 @@ const Toast = ({ toasts, t }) => (
           boxShadow: "0 8px 24px rgba(0,0,0,0.2)",
           animation: "slideIn 0.3s ease",
           minWidth: 280,
+          opacity: 1,
+          backdropFilter: "none",
         }}
       >
         <div
@@ -1751,12 +1753,20 @@ const AnalyticsPage = ({ t }) => (
 );
 
 // ─── EVENTS PAGE ─────────────────────────────────────────────────────────────
-const EventsPage = ({ t, onAddEvent, addToast }) => {
+const EventsPage = ({
+  t,
+  onAddEvent,
+  addToast,
+  onDeleteRequest,
+  onEditEvent,
+  onViewRequest,
+}) => {
   const [events, setEvents] = useState([]);
   const [loadingEvents, setLoadingEvents] = useState(true);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [page, setPage] = useState(1);
+  const [eventRefreshKey, setEventRefreshKey] = useState(0);
 
   const loadEvents = async () => {
     try {
@@ -1927,39 +1937,27 @@ const EventsPage = ({ t, onAddEvent, addToast }) => {
                     </td>
                     <td style={{ padding: "14px 18px" }}>
                       <div style={{ display: "flex", gap: 6 }}>
-                        <Btn variant="ghost" size="sm" t={t} icon="eye" />
-                        <Btn variant="ghost" size="sm" t={t} icon="edit" />
+                        <Btn
+                          variant="ghost"
+                          size="sm"
+                          t={t}
+                          icon="eye"
+                          onClick={() => onViewRequest(ev)}
+                        />
+                        <Btn
+                          variant="ghost"
+                          size="sm"
+                          t={t}
+                          icon="edit"
+                          onClick={() => onEditEvent(ev)}
+                        />
                         <Btn
                           variant="ghost"
                           size="sm"
                           t={t}
                           icon="trash"
                           style={{ color: t.error }}
-                          onClick={async () => {
-                            if (!window.confirm(`Delete "${ev.title}"?`)) {
-                              return;
-                            }
-
-                            try {
-                              const res = await fetch(
-                                `http://localhost:8000/api/v1/events/${ev.id}`,
-                                {
-                                  method: "DELETE",
-                                },
-                              );
-
-                              if (!res.ok) {
-                                throw new Error("Delete failed");
-                              }
-
-                              await loadEvents();
-
-                              addToast("Event deleted successfully", "success");
-                            } catch (err) {
-                              console.error(err);
-                              addToast("Failed to delete event", "error");
-                            }
-                          }}
+                          onClick={() => onDeleteRequest(ev)}
                         />
                       </div>
                     </td>
@@ -2009,7 +2007,179 @@ const EventsPage = ({ t, onAddEvent, addToast }) => {
 };
 
 // ─── CREATE EVENT MODAL ───────────────────────────────────────────────────────
-const CreateEventModal = ({ open, onClose, t, onCreate }) => {
+const ViewEventModal = ({ open, event, onClose, t }) => {
+  if (!open || !event) return null;
+
+  return (
+    <Modal open={open} onClose={onClose} title="Event Details" t={t}>
+      <div style={{ display: "grid", gap: 16 }}>
+        <div>
+          <div
+            style={{
+              fontSize: 12,
+              color: t.textMuted,
+              marginBottom: 4,
+            }}
+          >
+            Event Title
+          </div>
+
+          <div
+            style={{
+              color: t.text,
+              fontWeight: 700,
+              fontSize: 18,
+            }}
+          >
+            {event.title}
+          </div>
+        </div>
+
+        <div>
+          <div
+            style={{
+              fontSize: 12,
+              color: t.textMuted,
+              marginBottom: 4,
+            }}
+          >
+            Description
+          </div>
+
+          <div style={{ color: t.textSecondary }}>
+            {event.description || "No description"}
+          </div>
+        </div>
+
+        <div>
+          <div
+            style={{
+              fontSize: 12,
+              color: t.textMuted,
+              marginBottom: 4,
+            }}
+          >
+            Location
+          </div>
+
+          <div style={{ color: t.text }}>{event.location}</div>
+        </div>
+
+        <div>
+          <div
+            style={{
+              fontSize: 12,
+              color: t.textMuted,
+              marginBottom: 4,
+            }}
+          >
+            Category
+          </div>
+
+          <div style={{ color: t.text }}>{event.category}</div>
+        </div>
+
+        <div>
+          <div
+            style={{
+              fontSize: 12,
+              color: t.textMuted,
+              marginBottom: 4,
+            }}
+          >
+            Start Time
+          </div>
+
+          <div style={{ color: t.text }}>
+            {new Date(event.start_time).toLocaleString()}
+          </div>
+        </div>
+
+        <div>
+          <div
+            style={{
+              fontSize: 12,
+              color: t.textMuted,
+              marginBottom: 4,
+            }}
+          >
+            End Time
+          </div>
+
+          <div style={{ color: t.text }}>
+            {new Date(event.end_time).toLocaleString()}
+          </div>
+        </div>
+
+        <div>
+          <div
+            style={{
+              fontSize: 12,
+              color: t.textMuted,
+              marginBottom: 4,
+            }}
+          >
+            Attendees
+          </div>
+
+          <div style={{ color: t.text }}>{event.attendees}</div>
+        </div>
+      </div>
+
+      <div
+        style={{
+          marginTop: 24,
+          display: "flex",
+          justifyContent: "flex-end",
+        }}
+      >
+        <Btn variant="secondary" t={t} onClick={onClose}>
+          Close
+        </Btn>
+      </div>
+    </Modal>
+  );
+};
+
+const DeleteEventModal = ({ open, event, onClose, onConfirm, t }) => {
+  if (!open || !event) return null;
+
+  return (
+    <Modal open={open} onClose={onClose} title="Delete Event" t={t}>
+      <div
+        style={{
+          color: t.textSecondary,
+          lineHeight: 1.6,
+          marginBottom: 24,
+        }}
+      >
+        Are you sure you want to delete
+        <strong> "{event.title}"</strong>?
+        <br />
+        <br />
+        This action cannot be undone.
+      </div>
+
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "flex-end",
+          gap: 10,
+        }}
+      >
+        <Btn variant="secondary" t={t} onClick={onClose}>
+          Cancel
+        </Btn>
+
+        <Btn variant="danger" icon="trash" t={t} onClick={onConfirm}>
+          Delete Event
+        </Btn>
+      </div>
+    </Modal>
+  );
+};
+
+const CreateEventModal = ({ open, onClose, t, onCreate, eventToEdit }) => {
   const [form, setForm] = useState({
     title: "",
     desc: "",
@@ -2018,11 +2188,30 @@ const CreateEventModal = ({ open, onClose, t, onCreate }) => {
     start: "",
     end: "",
   });
+
+  useEffect(() => {
+    if (eventToEdit) {
+      setForm({
+        title: eventToEdit.title || "",
+        desc: eventToEdit.description || "",
+        location: eventToEdit.location || "",
+        category: eventToEdit.category || "Cultural",
+        start: eventToEdit.start_time?.split("T")[0] || "",
+        end: eventToEdit.end_time?.split("T")[0] || "",
+      });
+    }
+  }, [eventToEdit]);
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const handleSubmit = async () => {
     try {
-      const response = await fetch("http://localhost:8000/api/v1/events", {
-        method: "POST",
+      const url = eventToEdit
+        ? `http://localhost:8000/api/v1/events/${eventToEdit.id}`
+        : "http://localhost:8000/api/v1/events";
+
+      const method = eventToEdit ? "PUT" : "POST";
+
+      const response = await fetch(url, {
+        method,
         headers: {
           "Content-Type": "application/json",
         },
@@ -2037,7 +2226,7 @@ const CreateEventModal = ({ open, onClose, t, onCreate }) => {
       });
 
       if (!response.ok) {
-        throw new Error("Failed to create event");
+        throw new Error("Request failed");
       }
 
       if (onCreate) {
@@ -2047,7 +2236,7 @@ const CreateEventModal = ({ open, onClose, t, onCreate }) => {
       onClose();
     } catch (err) {
       console.error(err);
-      alert("Failed to create event");
+      alert("Operation failed");
     }
   };
   return (
@@ -2190,7 +2379,7 @@ const CreateEventModal = ({ open, onClose, t, onCreate }) => {
           Cancel
         </Btn>
         <Btn t={t} icon="check" onClick={handleSubmit}>
-          Create Event
+          {eventToEdit ? "Update Event" : "Create Event"}
         </Btn>
       </div>
     </Modal>
@@ -3021,8 +3210,12 @@ export default function AdminDashboard() {
   const [page, setPage] = useState("overview");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [showEventModal, setShowEventModal] = useState(false);
+  const [deleteEvent, setDeleteEvent] = useState(null);
+  const [viewEvent, setViewEvent] = useState(null);
+  const [editingEvent, setEditingEvent] = useState(null);
   const [loading, setLoading] = useState(true);
   const [toasts, setToasts] = useState([]);
+  const [eventRefreshKey, setEventRefreshKey] = useState(0);
 
   const t = themes[mode];
 
@@ -3470,9 +3663,19 @@ export default function AdminDashboard() {
             {page === "analytics" && <AnalyticsPage t={t} />}
             {page === "events" && (
               <EventsPage
+                key={eventRefreshKey}
                 t={t}
-                onAddEvent={() => setShowEventModal(true)}
                 addToast={addToast}
+                onAddEvent={() => {
+                  setEditingEvent(null);
+                  setShowEventModal(true);
+                }}
+                onEditEvent={(event) => {
+                  setEditingEvent(event);
+                  setShowEventModal(true);
+                }}
+                onDeleteRequest={setDeleteEvent}
+                onViewRequest={setViewEvent}
               />
             )}
             {page === "qr" && <QRPage t={t} />}
@@ -3529,13 +3732,90 @@ export default function AdminDashboard() {
 
       <CreateEventModal
         open={showEventModal}
+        eventToEdit={editingEvent}
         onCreate={() => {
-          addToast("Event created successfully!", "success");
+          addToast(
+            editingEvent
+              ? "Event updated successfully!"
+              : "Event created successfully!",
+            "success",
+          );
+
+          setEditingEvent(null);
+
+          setEventRefreshKey((k) => k + 1);
         }}
         onClose={() => {
           setShowEventModal(false);
+          setEditingEvent(null);
         }}
         t={t}
+      />
+      <DeleteEventModal
+        open={!!deleteEvent}
+        event={deleteEvent}
+        t={t}
+        onClose={() => setDeleteEvent(null)}
+        onConfirm={async () => {
+          try {
+            const res = await fetch(
+              `http://localhost:8000/api/v1/events/${deleteEvent.id}`,
+              {
+                method: "DELETE",
+              },
+            );
+
+            if (!res.ok) {
+              throw new Error("Delete failed");
+            }
+
+            setEventRefreshKey((k) => k + 1);
+
+            addToast("Event deleted successfully", "success");
+
+            setDeleteEvent(null);
+          } catch (err) {
+            console.error(err);
+
+            addToast("Failed to delete event", "error");
+          }
+        }}
+      />
+      <DeleteEventModal
+        open={!!deleteEvent}
+        event={deleteEvent}
+        t={t}
+        onClose={() => setDeleteEvent(null)}
+        onConfirm={async () => {
+          try {
+            const res = await fetch(
+              `http://localhost:8000/api/v1/events/${deleteEvent.id}`,
+              {
+                method: "DELETE",
+              },
+            );
+
+            if (!res.ok) {
+              throw new Error("Delete failed");
+            }
+
+            setDeleteEvent(null);
+
+            setEventRefreshKey((k) => k + 1);
+
+            addToast("Event deleted successfully", "success");
+          } catch (err) {
+            console.error(err);
+
+            addToast("Failed to delete event", "error");
+          }
+        }}
+      />
+      <ViewEventModal
+        open={!!viewEvent}
+        event={viewEvent}
+        t={t}
+        onClose={() => setViewEvent(null)}
       />
       <Toast toasts={toasts} t={t} />
     </>

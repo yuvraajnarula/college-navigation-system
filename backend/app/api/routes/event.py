@@ -39,4 +39,20 @@ def delete_event(event_id: str):
             status_code=500,
             detail=str(e)
         )
-    
+
+@router.put("/events/{event_id}")
+def update_event(event_id: str, event: EventCreate):
+    service = get_event_service()
+
+    try:
+        service.update_event(event_id, event)
+
+        return {
+            "success": True
+        }
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=str(e)
+        )
