@@ -354,6 +354,49 @@ class DatabaseService:
             "admins": r[5],
             "hostellers": r[6]
         }
+    
+    def log_activity(self, user_uuid, action_type, description):
+        self.conn.execute("""
+            INSERT INTO activity_logs (
+                id,
+                user_uuid,
+                action_type,
+                description
+            )
+            VALUES (?, ?, ?, ?)
+        """, (
+            str(uuid.uuid4()),
+            user_uuid,
+            action_type,
+            description
+        ))
+
+
+    def get_activity_logs(self, limit=100):
+        rows = self.conn.execute("""
+            SELECT
+                activity_logs.id,
+                activity_logs.action_type,
+                activity_logs.description,
+                activity_logs.created_at,
+                users.full_name
+            FROM activity_logs
+            LEFT JOIN users
+            ON users.uuid = activity_logs.user_uuid
+            ORDER BY activity_logs.created_at DESC
+            LIMIT ?
+        """, (limit,)).fetchall()
+
+        return [
+            {
+                "id": row[0],
+                "action_type": row[1],
+                "description": row[2],
+                "created_at": row[3],
+                "user_name": row[4]
+            }
+            for row in rows
+        ]
 
     def close(self):
         if self.conn:
