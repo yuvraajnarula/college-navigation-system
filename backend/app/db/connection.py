@@ -397,6 +397,131 @@ class DatabaseService:
             }
             for row in rows
         ]
+    
+    def get_dashboard_stats(self):
+        total_users = self.conn.execute("""
+            SELECT COUNT(*)
+            FROM users
+            WHERE is_active = TRUE
+        """).fetchone()[0]
+
+        active_sessions = self.conn.execute("""
+            SELECT COUNT(*)
+            FROM user_sessions
+        """).fetchone()[0]
+
+        total_events = self.conn.execute("""
+            SELECT COUNT(*)
+            FROM events
+        """).fetchone()[0]
+
+        total_qr_codes = self.conn.execute("""
+            SELECT COUNT(*)
+            FROM qr_codes
+        """).fetchone()[0]
+
+        return {
+            "total_users": total_users,
+            "active_sessions": active_sessions,
+            "total_events": total_events,
+            "total_qr_codes": total_qr_codes
+        }
+    
+    def log_navigation(
+        self,
+        user_uuid,
+        start_location,
+        end_location
+    ):
+        self.conn.execute("""
+            INSERT INTO navigation_logs (
+                id,
+                user_uuid,
+                start_location,
+                end_location
+            )
+            VALUES (?, ?, ?, ?)
+        """, (
+            str(uuid.uuid4()),
+            user_uuid,
+            start_location,
+            end_location
+        ))
+
+    def get_popular_destinations(self, limit=10):
+        rows = self.conn.execute("""
+            SELECT
+                end_location,
+                COUNT(*) as total
+            FROM navigation_logs
+            GROUP BY end_location
+            ORDER BY total DESC
+            LIMIT ?
+        """, (limit,)).fetchall()
+
+        return [
+            {
+                "destination": row[0],
+                "count": row[1]
+            }
+            for row in rows
+        ]
+
+    def get_navigation_trend(self):
+        rows = self.conn.execute("""
+            SELECT
+                DATE(started_at),
+                COUNT(*)
+            FROM navigation_logs
+            GROUP BY DATE(started_at)
+            ORDER BY DATE(started_at)
+        """).fetchall()
+
+        return [
+            {
+                "date": str(row[0]),
+                "count": row[1]
+            }
+            for row in rows
+        ]
+    
+    def get_navigation_logs(self):
+        rows = self.conn.execute("""
+            SELECT
+                start_location,
+                end_location,
+                started_at
+            FROM navigation_logs
+            ORDER BY started_at DESC
+        """).fetchall()
+
+        return [
+            {
+                "start": row[0],
+                "end": row[1],
+                "started_at": str(row[2])
+            }
+            for row in rows
+        ]
+
+    def get_popular_destinations(self, limit=10):
+        rows = self.conn.execute("""
+            SELECT
+                end_location,
+                COUNT(*) as total
+            FROM navigation_logs
+            GROUP BY end_location
+            ORDER BY total DESC
+         LIMIT ?
+        """, (limit,)).fetchall()
+
+        return [
+            {
+                "destination": row[0],
+                "count": row[1]
+            }
+            for row in rows
+        ]
 
     def close(self):
         if self.conn:

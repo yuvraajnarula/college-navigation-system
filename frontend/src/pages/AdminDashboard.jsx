@@ -956,7 +956,7 @@ const DonutChart = ({ data, t }) => {
           fontSize="18"
           fontWeight="700"
         >
-          67%
+          {data.length}
         </text>
         <text
           x={cx}
@@ -965,7 +965,7 @@ const DonutChart = ({ data, t }) => {
           fill={t.textMuted}
           fontSize="10"
         >
-          coverage
+          destinations
         </text>
       </svg>
       <div style={{ flex: 1, minWidth: 120 }}>
@@ -1468,82 +1468,178 @@ const NavItem = ({ label, icon, active, onClick, t, badge }) => {
 };
 
 // ─── OVERVIEW PAGE ───────────────────────────────────────────────────────────
-const OverviewPage = ({ t, loading }) => (
-  <div>
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
-        gap: 12,
-        marginBottom: 20,
-      }}
-    >
-      {Object.values(MOCK.kpis).map((kpi, i) => (
-        <KpiCard key={i} kpi={kpi} t={t} loading={loading} />
-      ))}
-    </div>
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: "1fr 1fr",
-        gap: 16,
-        marginBottom: 16,
-      }}
-      className="two-col"
-    >
-      <Card t={t}>
-        <div
-          style={{
-            fontSize: 13,
-            fontWeight: 600,
-            color: t.text,
-            marginBottom: 4,
-          }}
-        >
-          Navigations Over Time
-        </div>
-        <div style={{ fontSize: 11, color: t.textMuted, marginBottom: 16 }}>
-          Today · Hourly breakdown
-        </div>
-        <BarChart data={MOCK.navOverTime} t={t} />
-      </Card>
-      <Card t={t}>
-        <div
-          style={{
-            fontSize: 13,
-            fontWeight: 600,
-            color: t.text,
-            marginBottom: 4,
-          }}
-        >
-          Campus Traffic Distribution
-        </div>
-        <div style={{ fontSize: 11, color: t.textMuted, marginBottom: 16 }}>
-          By zone · Today
-        </div>
-        <DonutChart data={MOCK.trafficDist} t={t} />
-      </Card>
-    </div>
-    <Card t={t}>
+const OverviewPage = ({ t, loading }) => {
+  const [stats, setStats] = useState(null);
+  const [popularDestinations, setPopularDestinations] = useState([]);
+  const [navigationTrend, setNavigationTrend] = useState([]);
+
+  const loadStats = async () => {
+    try {
+      const res = await fetch("http://localhost:8000/api/v1/dashboard/stats");
+
+      const data = await res.json();
+
+      setStats(data);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const loadPopularDestinations = async () => {
+    try {
+      const res = await fetch(
+        "http://localhost:8000/api/v1/dashboard/popular-destinations",
+      );
+
+      const data = await res.json();
+
+      setPopularDestinations(data);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const loadNavigationTrend = async () => {
+    try {
+      const res = await fetch(
+        "http://localhost:8000/api/v1/dashboard/navigation-trend",
+      );
+
+      const data = await res.json();
+
+      setNavigationTrend(data);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  useEffect(() => {
+    loadStats();
+    loadPopularDestinations();
+    loadNavigationTrend();
+  }, []);
+
+  const kpis = [
+    {
+      label: "Total Users",
+      value: stats?.total_users ?? 0,
+      trend: null,
+    },
+    {
+      label: "Active Sessions",
+      value: stats?.active_sessions ?? 0,
+      trend: null,
+    },
+    {
+      label: "Events",
+      value: stats?.total_events ?? 0,
+      trend: null,
+    },
+    {
+      label: "QR Codes",
+      value: stats?.total_qr_codes ?? 0,
+      trend: null,
+    },
+  ];
+
+  const navChartData = navigationTrend.map((item) => ({
+    label: new Date(item.date).toLocaleDateString("en-IN", {
+      day: "numeric",
+      month: "short",
+    }),
+    value: item.count,
+  }));
+
+  return (
+    <div>
       <div
         style={{
-          fontSize: 13,
-          fontWeight: 600,
-          color: t.text,
-          marginBottom: 4,
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+          gap: 12,
+          marginBottom: 20,
         }}
       >
-        Popular Destinations
+        {kpis.map((kpi, i) => (
+          <KpiCard key={i} kpi={kpi} t={t} loading={loading} />
+        ))}
       </div>
-      <div style={{ fontSize: 11, color: t.textMuted, marginBottom: 20 }}>
-        By navigation count today
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "1fr 1fr",
+          gap: 16,
+          marginBottom: 16,
+        }}
+        className="two-col"
+      >
+        <Card t={t}>
+          <div
+            style={{
+              fontSize: 13,
+              fontWeight: 600,
+              color: t.text,
+              marginBottom: 4,
+            }}
+          >
+            Navigations Over Time
+          </div>
+          <div style={{ fontSize: 11, color: t.textMuted, marginBottom: 16 }}>
+            Today · Hourly breakdown
+          </div>
+          <BarChart data={navChartData} t={t} />
+        </Card>
+        <Card t={t}>
+          <div
+            style={{
+              fontSize: 13,
+              fontWeight: 600,
+              color: t.text,
+              marginBottom: 4,
+            }}
+          >
+            Destination Distribution
+          </div>
+          <div style={{ fontSize: 11, color: t.textMuted, marginBottom: 16 }}>
+            Based on navigation requests
+          </div>
+          <DonutChart
+            data={popularDestinations.map((d) => {
+              const total = popularDestinations.reduce(
+                (sum, item) => sum + item.count,
+                0,
+              );
+
+              return {
+                zone: d.destination,
+                pct: total > 0 ? Math.round((d.count / total) * 100) : 0,
+              };
+            })}
+            t={t}
+          />
+        </Card>
       </div>
-      {MOCK.popularDests.map((d, i) => (
-        <HBar key={i} label={d.name} pct={d.pct} count={d.count} t={t} />
-      ))}
-    </Card>
-  </div>
-);
+      <Card t={t}>
+        <div
+          style={{
+            fontSize: 13,
+            fontWeight: 600,
+            color: t.text,
+            marginBottom: 4,
+          }}
+        >
+          Popular Destinations
+        </div>
+        <div style={{ fontSize: 11, color: t.textMuted, marginBottom: 20 }}>
+          By navigation count today
+        </div>
+        {popularDestinations.map((d, i) => (
+          <HBar key={i} label={d.destination} pct={100} count={d.count} t={t} />
+        ))}
+      </Card>
+    </div>
+  );
+};
 
 // ─── ANALYTICS PAGE ──────────────────────────────────────────────────────────
 const AnalyticsPage = ({ t }) => (
