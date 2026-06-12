@@ -1514,9 +1514,15 @@ const OverviewPage = ({ t, loading }) => {
   };
 
   useEffect(() => {
-    loadStats();
-    loadPopularDestinations();
-    loadNavigationTrend();
+    const loadAllData = async () => {
+      await Promise.all([
+        loadStats(),
+        loadPopularDestinations(),
+        loadNavigationTrend(),
+      ]);
+    };
+
+    loadAllData();
   }, []);
 
   const kpis = [
@@ -1603,20 +1609,34 @@ const OverviewPage = ({ t, loading }) => {
           <div style={{ fontSize: 11, color: t.textMuted, marginBottom: 16 }}>
             Based on navigation requests
           </div>
-          <DonutChart
-            data={popularDestinations.map((d) => {
-              const total = popularDestinations.reduce(
-                (sum, item) => sum + item.count,
-                0,
-              );
+          {popularDestinations.length > 0 ? (
+            <DonutChart
+              data={popularDestinations.map((d) => {
+                const total = popularDestinations.reduce(
+                  (sum, item) => sum + item.count,
+                  0,
+                );
 
-              return {
-                zone: d.destination,
-                pct: total > 0 ? Math.round((d.count / total) * 100) : 0,
-              };
-            })}
-            t={t}
-          />
+                return {
+                  zone: d.destination,
+                  pct: total > 0 ? Math.round((d.count / total) * 100) : 0,
+                };
+              })}
+              t={t}
+            />
+          ) : (
+            <div
+              style={{
+                height: 220,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                color: t.textMuted,
+              }}
+            >
+              Loading...
+            </div>
+          )}
         </Card>
       </div>
       <Card t={t}>
@@ -1633,9 +1653,27 @@ const OverviewPage = ({ t, loading }) => {
         <div style={{ fontSize: 11, color: t.textMuted, marginBottom: 20 }}>
           By navigation count today
         </div>
-        {popularDestinations.map((d, i) => (
-          <HBar key={i} label={d.destination} pct={100} count={d.count} t={t} />
-        ))}
+        {popularDestinations.length > 0 ? (
+          popularDestinations.map((d, i) => (
+            <HBar
+              key={i}
+              label={d.destination}
+              pct={100}
+              count={d.count}
+              t={t}
+            />
+          ))
+        ) : (
+          <div
+            style={{
+              textAlign: "center",
+              color: t.textMuted,
+              padding: "20px",
+            }}
+          >
+            No navigation data yet
+          </div>
+        )}
       </Card>
     </div>
   );
