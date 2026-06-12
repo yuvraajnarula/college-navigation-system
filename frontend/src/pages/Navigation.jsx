@@ -92,7 +92,9 @@ function NavigationPage() {
   const instructions =
     pathResult?.coordinates?.length >= 3
       ? [
-          `Start at ${pathResult.path[0]}`,
+          typeof from === "string" && from.includes(",")
+            ? "Start at your current location"
+            : `Start at ${from}`,
           ...pathResult.coordinates
             .slice(1, -1)
             .map((_, i) => {
@@ -547,7 +549,9 @@ function NavigationPage() {
                 color: "var(--text-1)",
               }}
             >
-              {pathResult?.path?.[0] || String(from)}
+              {typeof from === "string" && from.includes(",")
+                ? "Your Location"
+                : from}
               <span
                 style={{
                   color: "var(--text-3)",
