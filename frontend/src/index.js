@@ -6,7 +6,10 @@ import { AuthProvider } from "./context/AuthContext";
 import "./index.css";
 
 window.api = api;
-console.log("%c✔ API Loaded in Browser Console", "color: lime; font-size: 16px");
+console.log(
+  "%c✔ API Loaded in Browser Console",
+  "color: lime; font-size: 16px",
+);
 
 const root = ReactDOM.createRoot(document.getElementById("root"));
 root.render(
@@ -14,5 +17,5 @@ root.render(
     <AuthProvider>
       <App />
     </AuthProvider>
-  </React.StrictMode>
+  </React.StrictMode>,
 );

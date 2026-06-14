@@ -1492,7 +1492,7 @@ const OverviewPage = ({ t, loading }) => {
       );
 
       const data = await res.json();
-
+      console.log("POPULAR DESTINATIONS:", data);
       setPopularDestinations(data);
     } catch (err) {
       console.error(err);
@@ -1506,6 +1506,8 @@ const OverviewPage = ({ t, loading }) => {
       );
 
       const data = await res.json();
+
+      console.log("NAVIGATION TREND:", data);
 
       setNavigationTrend(data);
     } catch (err) {

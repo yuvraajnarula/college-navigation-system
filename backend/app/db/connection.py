@@ -3,17 +3,22 @@ import uuid
 from typing import List, Optional, Dict, Any
 from app.schemas.User import UserRole
 from app.core.security import get_password_hash
+import threading
 
 
 class DatabaseService:
     def __init__(self, db_path: str = "campus_navigation.db"):
         self.db_path = db_path
         self.conn = None
+        self.lock = threading.Lock()
         self.init_db()
     
     def init_db(self):
         """Initialize database connection and create tables"""
-        self.conn = duckdb.connect(self.db_path)
+        self.conn = duckdb.connect(
+            self.db_path,
+            read_only=False
+        )
         
         # Create users table
         self.conn.execute("""
@@ -145,11 +150,33 @@ class DatabaseService:
         
         # Default users
         self._create_default_users()
+
+    def execute(self, query, params=None):
+        with self.lock:
+            if params:
+                return self.conn.execute(query, params)
+            return self.conn.execute(query)
+
+
+    def fetchone(self, query, params=None):
+        with self.lock:
+            if params:
+                return self.conn.execute(query, params).fetchone()
+
+            return self.conn.execute(query).fetchone()
+
+
+    def fetchall(self, query, params=None):
+        with self.lock:
+            if params:
+                return self.conn.execute(query, params).fetchall()
+
+            return self.conn.execute(query).fetchall()
     
     def _create_default_users(self):
         """Insert default admin + sample users if not exists"""
-        result = self.conn.execute("SELECT COUNT(*) FROM users WHERE email = ?", 
-                                   ("admin@campus.edu",)).fetchone()
+        result = self.fetchone("SELECT COUNT(*) FROM users WHERE email = ?", 
+                                   ("admin@campus.edu",))
         
         if result[0] == 0:
             default_users = [
@@ -200,10 +227,10 @@ class DatabaseService:
                 ))
     
     def get_user_by_email(self, email: str):
-        result = self.conn.execute("""
+        result = self.fetchone("""
             SELECT uuid, username, email, full_name, hashed_password, role, campus_id, coords, is_active
             FROM users WHERE email = ? AND is_active = TRUE
-        """, (email,)).fetchone()
+        """, (email,))
 
         if result:
             return {
@@ -220,10 +247,10 @@ class DatabaseService:
         return None
 
     def get_user_by_username(self, username: str):
-        result = self.conn.execute("""
+        result = self.fetchone("""
             SELECT uuid, username, email, full_name, hashed_password, role, campus_id, coords, is_active
             FROM users WHERE username = ? AND is_active = TRUE
-        """, (username,)).fetchone()
+        """, (username,))
         
         if result:
             return {
@@ -240,10 +267,10 @@ class DatabaseService:
         return None
 
     def get_user_by_uuid(self, user_uuid: str):
-        result = self.conn.execute("""
+        result = self.fetchone("""
             SELECT uuid, username, email, full_name, hashed_password, role, campus_id, coords, is_active
             FROM users WHERE uuid = ? AND is_active = TRUE
-        """, (user_uuid,)).fetchone()
+        """, (user_uuid,))
         
         if result:
             return {
@@ -303,13 +330,13 @@ class DatabaseService:
             self.conn.execute(query, values)
 
     def get_all_users(self, limit: int = 100, offset: int = 0):
-        results = self.conn.execute("""
+        results = self.fetchall("""
             SELECT uuid, username, email, full_name, role, campus_id, coords, created_at
             FROM users 
             WHERE is_active = TRUE
             ORDER BY created_at DESC
             LIMIT ? OFFSET ?
-        """, (limit, offset)).fetchall()
+        """, (limit, offset))
         
         users = []
         for r in results:
@@ -333,7 +360,7 @@ class DatabaseService:
         """, (user_uuid,))
 
     def get_user_stats(self):
-        r = self.conn.execute("""
+        r = self.fetchone("""
             SELECT 
                 COUNT(*) as total_users,
                 COUNT(CASE WHEN is_active = TRUE THEN 1 END),
@@ -343,7 +370,7 @@ class DatabaseService:
                 COUNT(CASE WHEN role = 'admin' THEN 1 END),
                 COUNT(CASE WHEN role = 'hosteller' THEN 1 END)
             FROM users
-        """).fetchone()
+        """)        
         
         return {
             "total_users": r[0],
@@ -373,7 +400,7 @@ class DatabaseService:
 
 
     def get_activity_logs(self, limit=100):
-        rows = self.conn.execute("""
+        rows = self.fetchall("""
             SELECT
                 activity_logs.id,
                 activity_logs.action_type,
@@ -385,7 +412,7 @@ class DatabaseService:
             ON users.uuid = activity_logs.user_uuid
             ORDER BY activity_logs.created_at DESC
             LIMIT ?
-        """, (limit,)).fetchall()
+        """, (limit,))
 
         return [
             {
@@ -399,32 +426,38 @@ class DatabaseService:
         ]
     
     def get_dashboard_stats(self):
-        total_users = self.conn.execute("""
+        print("CONNECTION ID:", id(self.conn))
+        total_users_row = self.fetchone("""
             SELECT COUNT(*)
             FROM users
             WHERE is_active = TRUE
-        """).fetchone()[0]
+        """)
 
-        active_sessions = self.conn.execute("""
+        active_sessions_row = self.fetchone("""
             SELECT COUNT(*)
             FROM user_sessions
-        """).fetchone()[0]
+        """)
 
-        total_events = self.conn.execute("""
+        total_events_row = self.fetchone("""
             SELECT COUNT(*)
             FROM events
-        """).fetchone()[0]
+        """)
 
-        total_qr_codes = self.conn.execute("""
+        total_qr_codes_row = self.fetchone("""
             SELECT COUNT(*)
             FROM qr_codes
-        """).fetchone()[0]
+        """)
+
+        print("TOTAL USERS ROW:", total_users_row)
+        print("ACTIVE SESSIONS ROW:", active_sessions_row)
+        print("TOTAL EVENTS ROW:", total_events_row)
+        print("TOTAL QR ROW:", total_qr_codes_row)
 
         return {
-            "total_users": total_users,
-            "active_sessions": active_sessions,
-            "total_events": total_events,
-            "total_qr_codes": total_qr_codes
+            "total_users": total_users_row[0] if total_users_row else 0,
+            "active_sessions": active_sessions_row[0] if active_sessions_row else 0,
+            "total_events": total_events_row[0] if total_events_row else 0,
+            "total_qr_codes": total_qr_codes_row[0] if total_qr_codes_row else 0
         }
     
     def log_navigation(
@@ -449,7 +482,7 @@ class DatabaseService:
         ))
 
     def get_popular_destinations(self, limit=10):
-        rows = self.conn.execute("""
+        rows = self.fetchall("""
             SELECT
                 end_location,
                 COUNT(*) as total
@@ -457,7 +490,7 @@ class DatabaseService:
             GROUP BY end_location
             ORDER BY total DESC
             LIMIT ?
-        """, (limit,)).fetchall()
+        """, (limit,))
 
         return [
             {
@@ -468,14 +501,14 @@ class DatabaseService:
         ]
 
     def get_navigation_trend(self):
-        rows = self.conn.execute("""
+        rows = self.fetchall("""
             SELECT
                 DATE(started_at),
                 COUNT(*)
             FROM navigation_logs
             GROUP BY DATE(started_at)
             ORDER BY DATE(started_at)
-        """).fetchall()
+        """)
 
         return [
             {
@@ -486,39 +519,20 @@ class DatabaseService:
         ]
     
     def get_navigation_logs(self):
-        rows = self.conn.execute("""
+        rows = self.fetchall("""
             SELECT
                 start_location,
                 end_location,
                 started_at
             FROM navigation_logs
             ORDER BY started_at DESC
-        """).fetchall()
+        """)
 
         return [
             {
                 "start": row[0],
                 "end": row[1],
                 "started_at": str(row[2])
-            }
-            for row in rows
-        ]
-
-    def get_popular_destinations(self, limit=10):
-        rows = self.conn.execute("""
-            SELECT
-                end_location,
-                COUNT(*) as total
-            FROM navigation_logs
-            GROUP BY end_location
-            ORDER BY total DESC
-         LIMIT ?
-        """, (limit,)).fetchall()
-
-        return [
-            {
-                "destination": row[0],
-                "count": row[1]
             }
             for row in rows
         ]
