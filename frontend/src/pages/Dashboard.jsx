@@ -46,6 +46,16 @@ function DashboardContent() {
   const queryParams = new URLSearchParams(location.search);
   const qrSource = queryParams.get("source");
 
+  const qrId = queryParams.get("qr_id");
+
+  useEffect(() => {
+    if (!qrId) return;
+
+    fetch(`http://localhost:8000/api/v1/qr/${qrId}/scan`, {
+      method: "POST",
+    }).catch(console.error);
+  }, [qrId]);
+
   useEffect(() => {
     if (qrSource) {
       setOpenSearch(true);

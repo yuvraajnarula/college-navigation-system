@@ -92,3 +92,18 @@ def generate_qr(location_id: str):
         content=buf.getvalue(),
         media_type="image/png"
     )
+
+@router.post("/{qr_id}/scan")
+def scan_qr(qr_id: str):
+
+    service = get_qr_service()
+
+    result = service.scan_qr(qr_id)
+
+    if not result:
+        raise HTTPException(
+            status_code=404,
+            detail="QR not found"
+        )
+
+    return result
