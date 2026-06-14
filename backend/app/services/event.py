@@ -78,13 +78,31 @@ class EventService:
             event_data.end_time
         ))
 
+        self.db.log_activity(
+            None,
+            "EVENT_CREATED",
+            f"Created event '{event_data.title}'"
+        )
+
         return event_id
 
     def delete_event(self, event_id: str):
+        event = self.db.conn.execute("""
+            SELECT title
+            FROM events
+            WHERE id = ?
+        """, (event_id,)).fetchone()
         self.db.conn.execute("""
             DELETE FROM events
             WHERE id = ?
         """, (event_id,))
+
+        if event:
+            self.db.log_activity(
+                None,
+                "EVENT_DELETED",
+                f"Deleted event '{event[0]}'"
+            )
 
         return True
 
@@ -108,6 +126,12 @@ class EventService:
             event_data.end_time,
             event_id
         ))
+
+        self.db.log_activity(
+            None,
+            "EVENT_UPDATED",
+            f"Updated event '{event_data.title}'"
+        )
 
         return True
 

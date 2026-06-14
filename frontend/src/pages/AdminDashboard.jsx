@@ -956,7 +956,7 @@ const DonutChart = ({ data, t }) => {
           fontSize="18"
           fontWeight="700"
         >
-          67%
+          {data.length}
         </text>
         <text
           x={cx}
@@ -965,7 +965,7 @@ const DonutChart = ({ data, t }) => {
           fill={t.textMuted}
           fontSize="10"
         >
-          coverage
+          destinations
         </text>
       </svg>
       <div style={{ flex: 1, minWidth: 120 }}>
@@ -1468,82 +1468,218 @@ const NavItem = ({ label, icon, active, onClick, t, badge }) => {
 };
 
 // ─── OVERVIEW PAGE ───────────────────────────────────────────────────────────
-const OverviewPage = ({ t, loading }) => (
-  <div>
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
-        gap: 12,
-        marginBottom: 20,
-      }}
-    >
-      {Object.values(MOCK.kpis).map((kpi, i) => (
-        <KpiCard key={i} kpi={kpi} t={t} loading={loading} />
-      ))}
-    </div>
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: "1fr 1fr",
-        gap: 16,
-        marginBottom: 16,
-      }}
-      className="two-col"
-    >
-      <Card t={t}>
-        <div
-          style={{
-            fontSize: 13,
-            fontWeight: 600,
-            color: t.text,
-            marginBottom: 4,
-          }}
-        >
-          Navigations Over Time
-        </div>
-        <div style={{ fontSize: 11, color: t.textMuted, marginBottom: 16 }}>
-          Today · Hourly breakdown
-        </div>
-        <BarChart data={MOCK.navOverTime} t={t} />
-      </Card>
-      <Card t={t}>
-        <div
-          style={{
-            fontSize: 13,
-            fontWeight: 600,
-            color: t.text,
-            marginBottom: 4,
-          }}
-        >
-          Campus Traffic Distribution
-        </div>
-        <div style={{ fontSize: 11, color: t.textMuted, marginBottom: 16 }}>
-          By zone · Today
-        </div>
-        <DonutChart data={MOCK.trafficDist} t={t} />
-      </Card>
-    </div>
-    <Card t={t}>
+const OverviewPage = ({ t, loading }) => {
+  const [stats, setStats] = useState(null);
+  const [popularDestinations, setPopularDestinations] = useState([]);
+  const [navigationTrend, setNavigationTrend] = useState([]);
+
+  const loadStats = async () => {
+    try {
+      const res = await fetch("http://localhost:8000/api/v1/dashboard/stats");
+
+      const data = await res.json();
+
+      setStats(data);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const loadPopularDestinations = async () => {
+    try {
+      const res = await fetch(
+        "http://localhost:8000/api/v1/dashboard/popular-destinations",
+      );
+
+      const data = await res.json();
+      console.log("POPULAR DESTINATIONS:", data);
+      setPopularDestinations(data);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const loadNavigationTrend = async () => {
+    try {
+      const res = await fetch(
+        "http://localhost:8000/api/v1/dashboard/navigation-trend",
+      );
+
+      const data = await res.json();
+
+      console.log("NAVIGATION TREND:", data);
+
+      setNavigationTrend(data);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  useEffect(() => {
+    const loadAllData = async () => {
+      await Promise.all([
+        loadStats(),
+        loadPopularDestinations(),
+        loadNavigationTrend(),
+      ]);
+    };
+
+    loadAllData();
+  }, []);
+
+  const kpis = [
+    {
+      label: "Total Users",
+      value: stats?.total_users ?? 0,
+      trend: null,
+    },
+    {
+      label: "Active Sessions",
+      value: stats?.active_sessions ?? 0,
+      trend: null,
+    },
+    {
+      label: "Events",
+      value: stats?.total_events ?? 0,
+      trend: null,
+    },
+    {
+      label: "QR Codes",
+      value: stats?.total_qr_codes ?? 0,
+      trend: null,
+    },
+  ];
+
+  const navChartData = navigationTrend.map((item) => ({
+    label: new Date(item.date).toLocaleDateString("en-IN", {
+      day: "numeric",
+      month: "short",
+    }),
+    value: item.count,
+  }));
+
+  return (
+    <div>
       <div
         style={{
-          fontSize: 13,
-          fontWeight: 600,
-          color: t.text,
-          marginBottom: 4,
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+          gap: 12,
+          marginBottom: 20,
         }}
       >
-        Popular Destinations
+        {kpis.map((kpi, i) => (
+          <KpiCard key={i} kpi={kpi} t={t} loading={loading} />
+        ))}
       </div>
-      <div style={{ fontSize: 11, color: t.textMuted, marginBottom: 20 }}>
-        By navigation count today
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "1fr 1fr",
+          gap: 16,
+          marginBottom: 16,
+        }}
+        className="two-col"
+      >
+        <Card t={t}>
+          <div
+            style={{
+              fontSize: 13,
+              fontWeight: 600,
+              color: t.text,
+              marginBottom: 4,
+            }}
+          >
+            Navigations Over Time
+          </div>
+          <div style={{ fontSize: 11, color: t.textMuted, marginBottom: 16 }}>
+            Today · Hourly breakdown
+          </div>
+          <BarChart data={navChartData} t={t} />
+        </Card>
+        <Card t={t}>
+          <div
+            style={{
+              fontSize: 13,
+              fontWeight: 600,
+              color: t.text,
+              marginBottom: 4,
+            }}
+          >
+            Destination Distribution
+          </div>
+          <div style={{ fontSize: 11, color: t.textMuted, marginBottom: 16 }}>
+            Based on navigation requests
+          </div>
+          {popularDestinations.length > 0 ? (
+            <DonutChart
+              data={popularDestinations.map((d) => {
+                const total = popularDestinations.reduce(
+                  (sum, item) => sum + item.count,
+                  0,
+                );
+
+                return {
+                  zone: d.destination,
+                  pct: total > 0 ? Math.round((d.count / total) * 100) : 0,
+                };
+              })}
+              t={t}
+            />
+          ) : (
+            <div
+              style={{
+                height: 220,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                color: t.textMuted,
+              }}
+            >
+              Loading...
+            </div>
+          )}
+        </Card>
       </div>
-      {MOCK.popularDests.map((d, i) => (
-        <HBar key={i} label={d.name} pct={d.pct} count={d.count} t={t} />
-      ))}
-    </Card>
-  </div>
-);
+      <Card t={t}>
+        <div
+          style={{
+            fontSize: 13,
+            fontWeight: 600,
+            color: t.text,
+            marginBottom: 4,
+          }}
+        >
+          Popular Destinations
+        </div>
+        <div style={{ fontSize: 11, color: t.textMuted, marginBottom: 20 }}>
+          By navigation count today
+        </div>
+        {popularDestinations.length > 0 ? (
+          popularDestinations.map((d, i) => (
+            <HBar
+              key={i}
+              label={d.destination}
+              pct={100}
+              count={d.count}
+              t={t}
+            />
+          ))
+        ) : (
+          <div
+            style={{
+              textAlign: "center",
+              color: t.textMuted,
+              padding: "20px",
+            }}
+          >
+            No navigation data yet
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+};
 
 // ─── ANALYTICS PAGE ──────────────────────────────────────────────────────────
 const AnalyticsPage = ({ t }) => (
@@ -3087,8 +3223,61 @@ const MonitoringPage = ({ t }) => {
 
 // ─── ACTIVITY PAGE ────────────────────────────────────────────────────────────
 const ActivityPage = ({ t }) => {
-  const iconMap = { navigation: "navigate", qr: "qr", event: "events" };
-  const colorMap = { navigation: t.accent, qr: "#22c55e", event: "#a855f7" };
+  const [activities, setActivities] = useState([]);
+
+  const loadActivities = async () => {
+    try {
+      const res = await fetch("http://localhost:8000/api/v1/activity");
+
+      const data = await res.json();
+
+      setActivities(data);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  useEffect(() => {
+    loadActivities();
+  }, []);
+  const iconMap = {
+    EVENT_CREATED: "events",
+    EVENT_UPDATED: "events",
+    EVENT_DELETED: "events",
+
+    QR_GENERATED: "qr",
+    QR_REGENERATED: "refresh",
+    QR_DELETED: "trash",
+  };
+
+  const colorMap = {
+    EVENT_CREATED: "#a855f7",
+    EVENT_UPDATED: "#a855f7",
+    EVENT_DELETED: "#ef4444",
+
+    QR_GENERATED: "#22c55e",
+    QR_REGENERATED: "#f59e0b",
+    QR_DELETED: "#ef4444",
+  };
+  const qrCount = activities.filter((a) =>
+    a.action_type.startsWith("QR_"),
+  ).length;
+
+  const eventCount = activities.filter((a) =>
+    a.action_type.startsWith("EVENT_"),
+  ).length;
+
+  const totalActivities = activities.length;
+
+  const latestActivity =
+    activities.length > 0
+      ? new Date(activities[0].created_at).toLocaleString("en-IN", {
+          day: "numeric",
+          month: "short",
+          hour: "numeric",
+          minute: "2-digit",
+        })
+      : "No activity";
   return (
     <div
       style={{ display: "grid", gridTemplateColumns: "1fr 340px", gap: 16 }}
@@ -3106,10 +3295,10 @@ const ActivityPage = ({ t }) => {
         >
           <div>
             <div style={{ fontSize: 14, fontWeight: 700, color: t.text }}>
-              Live Activity Feed
+              System Activity Feed
             </div>
             <div style={{ fontSize: 11, color: t.textMuted }}>
-              Real-time campus activity log
+              Real-time administrative activity log
             </div>
           </div>
           <div
@@ -3137,7 +3326,7 @@ const ActivityPage = ({ t }) => {
           </div>
         </div>
         <div>
-          {MOCK.activityFeed.map((item, i) => (
+          {activities.map((item, i) => (
             <div
               key={item.id}
               style={{
@@ -3145,9 +3334,7 @@ const ActivityPage = ({ t }) => {
                 gap: 14,
                 padding: "16px 20px",
                 borderBottom:
-                  i < MOCK.activityFeed.length - 1
-                    ? `1px solid ${t.border}`
-                    : "none",
+                  i < activities.length - 1 ? `1px solid ${t.border}` : "none",
                 transition: "background 0.15s",
               }}
               onMouseEnter={(e) =>
@@ -3162,7 +3349,7 @@ const ActivityPage = ({ t }) => {
                   width: 34,
                   height: 34,
                   borderRadius: 10,
-                  background: `${colorMap[item.type]}15`,
+                  background: `${colorMap[item.action_type]}15`,
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
@@ -3170,9 +3357,9 @@ const ActivityPage = ({ t }) => {
                 }}
               >
                 <Icon
-                  name={iconMap[item.type]}
+                  name={iconMap[item.action_type] || "activity"}
                   size={14}
-                  color={colorMap[item.type]}
+                  color={colorMap[item.action_type] || t.accent}
                 />
               </div>
               <div style={{ flex: 1 }}>
@@ -3187,7 +3374,7 @@ const ActivityPage = ({ t }) => {
                   <span
                     style={{ fontSize: 13, fontWeight: 600, color: t.text }}
                   >
-                    {item.action}
+                    {item.action_type.replaceAll("_", " ")}
                   </span>
                   <span
                     style={{
@@ -3197,14 +3384,19 @@ const ActivityPage = ({ t }) => {
                       marginLeft: 8,
                     }}
                   >
-                    {item.time}
+                    {new Date(item.created_at).toLocaleString("en-IN", {
+                      day: "numeric",
+                      month: "short",
+                      hour: "numeric",
+                      minute: "2-digit",
+                    })}
                   </span>
                 </div>
                 <div style={{ fontSize: 12, color: t.textSecondary }}>
-                  {item.detail}
+                  {item.description}
                 </div>
                 <div style={{ fontSize: 11, color: t.textMuted, marginTop: 2 }}>
-                  by {item.user}
+                  by {item.user_name || "System"}
                 </div>
               </div>
             </div>
@@ -3225,16 +3417,15 @@ const ActivityPage = ({ t }) => {
           </div>
           {[
             {
-              type: "navigation",
-              label: "Navigations",
-              count: 4,
-              color: t.accent,
+              type: "qr",
+              label: "QR Actions",
+              count: qrCount,
+              color: "#22c55e",
             },
-            { type: "qr", label: "QR Scans", count: 3, color: "#22c55e" },
             {
               type: "event",
               label: "Event Actions",
-              count: 2,
+              count: eventCount,
               color: "#a855f7",
             },
           ].map((s) => (
@@ -3289,7 +3480,11 @@ const ActivityPage = ({ t }) => {
                 >
                   <div
                     style={{
-                      width: `${(s.count / 9) * 100}%`,
+                      width: `${
+                        totalActivities === 0
+                          ? 0
+                          : (s.count / totalActivities) * 100
+                      }%`,
                       background: s.color,
                       height: "100%",
                       borderRadius: 99,
@@ -3306,51 +3501,60 @@ const ActivityPage = ({ t }) => {
               fontSize: 13,
               fontWeight: 600,
               color: t.text,
-              marginBottom: 12,
+              marginBottom: 16,
             }}
           >
-            Top Active Users
+            System Summary
           </div>
-          {["Riya M.", "Arjun K.", "Sneha P.", "Vikram R.", "Meena T."].map(
-            (u, i) => (
-              <div
-                key={u}
+
+          {[
+            {
+              label: "Total Activities",
+              value: totalActivities,
+            },
+            {
+              label: "QR Activities",
+              value: qrCount,
+            },
+            {
+              label: "Event Activities",
+              value: eventCount,
+            },
+            {
+              label: "Latest Activity",
+              value: latestActivity,
+            },
+          ].map((item) => (
+            <div
+              key={item.label}
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                padding: "10px 0",
+                borderBottom: `1px solid ${t.border}`,
+              }}
+            >
+              <span
                 style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 10,
-                  marginBottom: 10,
+                  fontSize: 12,
+                  color: t.textSecondary,
                 }}
               >
-                <div
-                  style={{
-                    width: 28,
-                    height: 28,
-                    borderRadius: 99,
-                    background: `hsl(${i * 60}, 60%, 45%)`,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontSize: 10,
-                    color: "#fff",
-                    fontWeight: 700,
-                    flexShrink: 0,
-                  }}
-                >
-                  {u
-                    .split(" ")
-                    .map((p) => p[0])
-                    .join("")}
-                </div>
-                <span style={{ fontSize: 13, color: t.text, flex: 1 }}>
-                  {u}
-                </span>
-                <span style={{ fontSize: 11, color: t.textMuted }}>
-                  {5 - i} actions
-                </span>
-              </div>
-            ),
-          )}
+                {item.label}
+              </span>
+
+              <span
+                style={{
+                  fontSize: 13,
+                  fontWeight: 700,
+                  color: t.text,
+                }}
+              >
+                {item.value}
+              </span>
+            </div>
+          ))}
         </Card>
       </div>
     </div>
@@ -3364,7 +3568,7 @@ const NAV = [
   { id: "events", label: "Events", icon: "events", badge: "5" },
   { id: "qr", label: "QR Codes", icon: "qr" },
   { id: "monitoring", label: "Monitoring", icon: "monitor" },
-  { id: "activity", label: "Activity", icon: "activity" },
+  { id: "activity", label: "System Activity", icon: "activity" },
 ];
 
 const PAGE_TITLES = {
@@ -3373,7 +3577,7 @@ const PAGE_TITLES = {
   events: "Event Management",
   qr: "QR Code Management",
   monitoring: "System Monitoring",
-  activity: "User Activity",
+  activity: "System Activity",
 };
 
 // ─── ROOT APP ─────────────────────────────────────────────────────────────────

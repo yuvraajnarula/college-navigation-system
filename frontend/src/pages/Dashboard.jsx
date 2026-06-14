@@ -10,22 +10,6 @@ import mapboxgl from "mapbox-gl";
 
 // import "./theme.css";
 
-const EVENTS = [
-  {
-    title: "Cultural Fest",
-    location: "Main Auditorium",
-    time: "2 - 6 PM",
-    tag: "Live",
-  },
-  { title: "Robotics Expo", location: "Block 3", time: "Ongoing", tag: "Live" },
-  {
-    title: "AI & Ethics Lecture",
-    location: "Smart Room 102",
-    time: "5 PM",
-    tag: "Upcoming",
-  },
-];
-
 const QUICK_LINKS = [
   {
     label: "Library",
@@ -54,6 +38,8 @@ function DashboardContent() {
 
   const [openQR, setOpenQR] = useState(false);
 
+  const [events, setEvents] = useState([]);
+
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -66,6 +52,10 @@ function DashboardContent() {
     }
   }, [qrSource]);
 
+  useEffect(() => {
+    loadEvents();
+  }, []);
+
   const { user, logout, loading } = useAuth();
   const { theme, toggle } = useTheme();
 
@@ -76,6 +66,18 @@ function DashboardContent() {
   const [currentLocation, setCurrentLocation] = useState(null);
 
   const MAPBOX_TOKEN = process.env.REACT_APP_MAPBOX_TOKEN;
+
+  const loadEvents = async () => {
+    try {
+      const response = await fetch("http://localhost:8000/api/v1/events");
+
+      const data = await response.json();
+
+      setEvents(data || []);
+    } catch (err) {
+      console.error("Failed to load events:", err);
+    }
+  };
 
   const role = user?.role || "visitor";
   const initials = (user?.full_name || "U")
@@ -503,47 +505,63 @@ function DashboardContent() {
         <div
           style={{ display: "flex", flexDirection: "column", gap: "0.625rem" }}
         >
-          {EVENTS.map((ev) => (
-            <div
-              key={ev.title}
-              className="cu-card"
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "flex-start",
-              }}
-            >
-              <div>
-                <p
-                  style={{
-                    fontWeight: 600,
-                    fontSize: "0.9375rem",
-                    color: "var(--text-1)",
-                    marginBottom: "0.25rem",
-                  }}
-                >
-                  {ev.title}
-                </p>
-                <p style={{ fontSize: "0.8125rem", color: "var(--text-3)" }}>
-                  {ev.location} · {ev.time}
-                </p>
-              </div>
-              <span
+          {events
+            .filter((ev) => ev.status !== "ended")
+            .map((ev) => (
+              <div
+                key={ev.id}
+                className="cu-card"
+                onClick={() =>
+                  navigate(
+                    `/navigation?destination=${encodeURIComponent(ev.location)}`,
+                  )
+                }
                 style={{
-                  fontSize: "0.6875rem",
-                  fontWeight: 600,
-                  padding: "0.2rem 0.625rem",
-                  borderRadius: "var(--r-full)",
-                  background: ev.tag === "Live" ? "#EAFAF1" : "var(--badge-bg)",
-                  color: ev.tag === "Live" ? "#1A7A43" : "var(--badge-text)",
-                  flexShrink: 0,
-                  marginLeft: "0.5rem",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "flex-start",
+                  cursor: "pointer",
                 }}
               >
-                {ev.tag}
-              </span>
-            </div>
-          ))}
+                <div>
+                  <p
+                    style={{
+                      fontWeight: 600,
+                      fontSize: "0.9375rem",
+                      color: "var(--text-1)",
+                      marginBottom: "0.25rem",
+                    }}
+                  >
+                    {ev.title}
+                  </p>
+                  <p style={{ fontSize: "0.8125rem", color: "var(--text-3)" }}>
+                    {ev.location} ·{" "}
+                    {new Date(ev.start_time).toLocaleDateString("en-IN")}
+                  </p>
+                </div>
+                <span
+                  style={{
+                    fontSize: "0.6875rem",
+                    fontWeight: 600,
+                    padding: "0.2rem 0.625rem",
+                    borderRadius: "var(--r-full)",
+                    background:
+                      ev.status === "live" ? "#EAFAF1" : "var(--badge-bg)",
+
+                    color:
+                      ev.status === "live" ? "#1A7A43" : "var(--badge-text)",
+                    flexShrink: 0,
+                    marginLeft: "0.5rem",
+                  }}
+                >
+                  {ev.status === "live"
+                    ? "Live"
+                    : ev.status === "upcoming"
+                      ? "Upcoming"
+                      : "Ended"}
+                </span>
+              </div>
+            ))}
         </div>
       </div>
 

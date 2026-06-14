@@ -1,5 +1,6 @@
 from tracemalloc import start
 
+from app.db.connection import get_db
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 from typing import List, Optional
@@ -364,7 +365,6 @@ async def find_path_debug(
     route_request: RouteRequest,
     current_user=Depends(get_current_user)
 ):
-
     try:
 
         print(
@@ -423,7 +423,6 @@ async def find_path_debug(
         )
 
         if result is None:
-
             return RouteResponse(
                 success=False,
                 message="No path found"
@@ -468,6 +467,15 @@ async def find_path_debug(
                             distance_m=round(distance, 2)
                         )
                     )
+        from app.db.connection import get_db
+
+        db = get_db()
+
+        db.log_navigation(
+            current_user.uuid,
+            route_request.start,
+            route_request.end
+        )
 
         return RouteResponse(
             success=True,

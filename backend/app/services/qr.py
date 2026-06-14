@@ -58,13 +58,31 @@ class QRService:
             qr_url
         ))
 
+        self.db.log_activity(
+            None,
+            "QR_GENERATED",
+            f"Generated QR for '{qr_data.location_name}'"
+        )
+
         return qr_id
 
     def delete_qr(self, qr_id: str):
+        location = self.db.conn.execute("""
+            SELECT location_name
+            FROM qr_codes
+            WHERE id = ?
+        """, (qr_id,)).fetchone()
         self.db.conn.execute("""
             DELETE FROM qr_codes
             WHERE id = ?
         """, (qr_id,))
+
+        if location:
+            self.db.log_activity(
+                None,
+                "QR_DELETED",
+                f"Deleted QR for '{location[0]}'"
+            )
 
         return True
 
@@ -75,6 +93,19 @@ class QRService:
             SET updated_at = CURRENT_TIMESTAMP
             WHERE id = ?
         """, (qr_id,))
+
+        location = self.db.conn.execute("""
+            SELECT location_name
+            FROM qr_codes
+            WHERE id = ?
+        """, (qr_id,)).fetchone()
+
+        if location:
+            self.db.log_activity(
+                None,
+                "QR_REGENERATED",
+                f"Regenerated QR for '{location[0]}'"
+            )
 
         return True
 
