@@ -41,7 +41,7 @@ class QRService:
     def create_qr(self, qr_data):
         qr_id = str(uuid.uuid4())
 
-        qr_url = f"/dashboard?source={qr_data.location_name}"
+        qr_url = f"/dashboard?source={qr_data.location_name}&qr_id={qr_id}"
 
         self.db.conn.execute("""
             INSERT INTO qr_codes (
@@ -108,6 +108,26 @@ class QRService:
             )
 
         return True
+
+    def scan_qr(self, qr_id):
+        qr = self.db.fetchone("""
+            SELECT id, location_name
+            FROM qr_codes
+            WHERE id = ?
+        """, (qr_id,))
+
+        if not qr:
+            return None
+
+        self.db.log_qr_scan(
+            None,
+            qr[0],
+            qr[1]
+        )
+
+        return {
+            "success": True
+        }
 
 
 qr_service = QRService()

@@ -518,6 +518,89 @@ class DatabaseService:
             for row in rows
         ]
     
+    def get_navigation_trend_analytics(self, days=7):
+        rows = self.fetchall("""
+            SELECT
+                DATE(started_at) as day,
+                COUNT(*) as total
+            FROM navigation_logs
+            WHERE DATE(started_at) >= CURRENT_DATE - ?
+            GROUP BY day
+            ORDER BY day
+        """, (days,))
+
+        return [
+            {
+                "label": str(row[0]),
+                "count": row[1]
+            }
+            for row in rows
+        ]
+
+    def get_qr_trend(self, days=7):
+        rows = self.fetchall("""
+            SELECT
+                DATE(scanned_at) as day,
+                COUNT(*) as total
+            FROM scan_logs
+            WHERE DATE(scanned_at) >= CURRENT_DATE - ?
+            GROUP BY day
+            ORDER BY day
+        """, (days,))
+
+        return [
+            {
+                "label": str(row[0]),
+                "count": row[1]
+            }
+            for row in rows
+        ]
+
+    def get_popular_destinations_analytics(self, days=7):
+        rows = self.fetchall("""
+            SELECT
+                end_location,
+                COUNT(*) as total
+            FROM navigation_logs
+            WHERE DATE(started_at) >= CURRENT_DATE - ?
+            GROUP BY end_location
+            ORDER BY total DESC
+            LIMIT 10
+        """, (days,))
+
+        return [
+            {
+                "destination": row[0],
+                "count": row[1]
+            }
+            for row in rows
+        ]
+
+    def get_traffic_distribution(self, days=7):
+        rows = self.fetchall("""
+            SELECT
+                end_location,
+                COUNT(*) as total
+            FROM navigation_logs
+            WHERE DATE(started_at) >= CURRENT_DATE - ?
+            GROUP BY end_location
+            ORDER BY total DESC
+            LIMIT 4
+        """, (days,))
+    
+        total_count = sum(row[1] for row in rows)
+
+        if total_count == 0:
+            return []
+
+        return [
+            {
+                "name": row[0],
+                "percentage": round((row[1] / total_count) * 100, 1)
+            }
+            for row in rows
+        ]
+    
     def get_navigation_logs(self):
         rows = self.fetchall("""
             SELECT
@@ -536,6 +619,28 @@ class DatabaseService:
             }
             for row in rows
         ]
+
+    def log_qr_scan(self, user_uuid, qr_id, location_name):
+        self.execute("""
+            INSERT INTO scan_logs (
+                id,
+                user_uuid,
+                qr_id,
+                location_name
+            )
+            VALUES (?, ?, ?, ?)
+        """, (
+            str(uuid.uuid4()),
+            user_uuid,
+            qr_id,
+            location_name
+        ))
+
+        self.execute("""
+            UPDATE qr_codes
+            SET total_scans = total_scans + 1
+            WHERE id = ?
+        """, (qr_id,))
 
     def close(self):
         if self.conn:

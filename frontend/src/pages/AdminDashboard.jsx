@@ -2,6 +2,13 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
+import {
+  getNavigationTrend,
+  getPopularDestinations,
+  getQrTrend,
+  getTrafficDistribution,
+} from "../api";
+
 // ─── MOCK DATA ───────────────────────────────────────────────────────────────
 const MOCK = {
   kpis: {
@@ -1551,7 +1558,7 @@ const OverviewPage = ({ t, loading }) => {
   ];
 
   const navChartData = navigationTrend.map((item) => ({
-    label: new Date(item.date).toLocaleDateString("en-IN", {
+    time: new Date(item.date).toLocaleDateString("en-IN", {
       day: "numeric",
       month: "short",
     }),
@@ -1682,213 +1689,278 @@ const OverviewPage = ({ t, loading }) => {
 };
 
 // ─── ANALYTICS PAGE ──────────────────────────────────────────────────────────
-const AnalyticsPage = ({ t }) => (
-  <div>
-    <div
-      style={{ display: "flex", gap: 12, marginBottom: 20, flexWrap: "wrap" }}
-    >
-      {["Today", "7 days", "30 days", "90 days"].map((r, i) => (
-        <Btn
-          key={r}
-          variant={i === 1 ? "primary" : "secondary"}
-          size="sm"
-          t={t}
-        >
-          {r}
-        </Btn>
-      ))}
-    </div>
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: "1fr 1fr",
-        gap: 16,
-        marginBottom: 16,
-      }}
-      className="two-col"
-    >
-      <Card t={t}>
-        <div
-          style={{
-            fontSize: 13,
-            fontWeight: 600,
-            color: t.text,
-            marginBottom: 2,
-          }}
-        >
-          Navigations Over Time
-        </div>
-        <div style={{ fontSize: 11, color: t.textMuted, marginBottom: 20 }}>
-          7-day rolling view
-        </div>
-        <div
-          style={{
-            height: 140,
-            display: "flex",
-            alignItems: "flex-end",
-            gap: 8,
-          }}
-        >
-          {[42, 78, 65, 120, 95, 148, 132].map((v, i) => (
-            <div
-              key={i}
-              style={{
-                flex: 1,
-                display: "flex",
-                flexDirection: "column",
-                gap: 4,
-                alignItems: "center",
-              }}
-            >
-              <div
-                style={{
-                  width: "100%",
-                  background: t.accentBg,
-                  borderRadius: 6,
-                  height: v,
-                  position: "relative",
-                  overflow: "hidden",
-                }}
-              >
-                <div
-                  style={{
-                    position: "absolute",
-                    bottom: 0,
-                    left: 0,
-                    right: 0,
-                    background: t.accent,
-                    height: "100%",
-                    borderRadius: 6,
-                  }}
-                />
-              </div>
-              <span style={{ fontSize: 9, color: t.textMuted }}>
-                {["M", "T", "W", "T", "F", "S", "S"][i]}
-              </span>
-            </div>
-          ))}
-        </div>
-      </Card>
-      <Card t={t}>
-        <div
-          style={{
-            fontSize: 13,
-            fontWeight: 600,
-            color: t.text,
-            marginBottom: 2,
-          }}
-        >
-          QR Scans Over Time
-        </div>
-        <div style={{ fontSize: 11, color: t.textMuted, marginBottom: 20 }}>
-          7-day rolling view
-        </div>
-        <div
-          style={{
-            height: 140,
-            display: "flex",
-            alignItems: "flex-end",
-            gap: 8,
-          }}
-        >
-          {[18, 32, 28, 55, 40, 72, 65].map((v, i) => (
-            <div
-              key={i}
-              style={{
-                flex: 1,
-                display: "flex",
-                flexDirection: "column",
-                gap: 4,
-                alignItems: "center",
-              }}
-            >
-              <div
-                style={{
-                  width: "100%",
-                  background: `rgba(34,197,94,0.1)`,
-                  borderRadius: 6,
-                  height: v,
-                  position: "relative",
-                  overflow: "hidden",
-                }}
-              >
-                <div
-                  style={{
-                    position: "absolute",
-                    bottom: 0,
-                    left: 0,
-                    right: 0,
-                    background: "#22c55e",
-                    height: "100%",
-                    borderRadius: 6,
-                  }}
-                />
-              </div>
-              <span style={{ fontSize: 9, color: t.textMuted }}>
-                {["M", "T", "W", "T", "F", "S", "S"][i]}
-              </span>
-            </div>
-          ))}
-        </div>
-      </Card>
-    </div>
-    <div
-      style={{ display: "grid", gridTemplateColumns: "1.5fr 1fr", gap: 16 }}
-      className="two-col"
-    >
-      <Card t={t}>
-        <div
-          style={{
-            fontSize: 13,
-            fontWeight: 600,
-            color: t.text,
-            marginBottom: 4,
-          }}
-        >
-          Popular Destinations
-        </div>
-        <div style={{ fontSize: 11, color: t.textMuted, marginBottom: 20 }}>
-          All time navigation count
-        </div>
-        {MOCK.popularDests.map((d, i) => (
-          <HBar key={i} label={d.name} pct={d.pct} count={d.count} t={t} />
+const AnalyticsPage = ({ t }) => {
+  const [analyticsDays, setAnalyticsDays] = useState(7);
+
+  const [navigationTrend, setNavigationTrend] = useState([]);
+  const [qrTrend, setQrTrend] = useState([]);
+  const [popularDestinations, setPopularDestinations] = useState([]);
+  const [trafficDistribution, setTrafficDistribution] = useState([]);
+  const navMax = Math.max(...navigationTrend.map((x) => x.count), 1);
+  const qrMax = Math.max(...qrTrend.map((x) => x.count), 1);
+
+  const loadAnalytics = async (days) => {
+    try {
+      const [navData, qrData, popularData, trafficData] = await Promise.all([
+        getNavigationTrend(days),
+        getQrTrend(days),
+        getPopularDestinations(days),
+        getTrafficDistribution(days),
+      ]);
+
+      setNavigationTrend(navData);
+      setQrTrend(qrData);
+      setPopularDestinations(popularData);
+      setTrafficDistribution(trafficData);
+    } catch (err) {
+      console.error("Analytics load failed", err);
+    }
+  };
+
+  useEffect(() => {
+    loadAnalytics(analyticsDays);
+  }, [analyticsDays]);
+
+  return (
+    <div>
+      <div
+        style={{ display: "flex", gap: 12, marginBottom: 20, flexWrap: "wrap" }}
+      >
+        {[
+          { label: "Today", value: 1 },
+          { label: "7 days", value: 7 },
+          { label: "30 days", value: 30 },
+          { label: "90 days", value: 90 },
+        ].map((r) => (
+          <Btn
+            key={r.value}
+            variant={analyticsDays === r.value ? "primary" : "secondary"}
+            size="sm"
+            t={t}
+            onClick={() => setAnalyticsDays(r.value)}
+          >
+            {r.label}
+          </Btn>
         ))}
-      </Card>
-      <Card t={t}>
-        <div
-          style={{
-            fontSize: 13,
-            fontWeight: 600,
-            color: t.text,
-            marginBottom: 4,
-          }}
-        >
-          Traffic Distribution
-        </div>
-        <div style={{ fontSize: 11, color: t.textMuted, marginBottom: 16 }}>
-          By campus zone
-        </div>
-        <DonutChart data={MOCK.trafficDist} t={t} />
-        <div
-          style={{
-            marginTop: 20,
-            padding: "14px",
-            background: t.bgInput,
-            borderRadius: 10,
-          }}
-        >
-          <div style={{ fontSize: 11, color: t.textMuted, marginBottom: 4 }}>
-            Future Integration
+      </div>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "1fr 1fr",
+          gap: 16,
+          marginBottom: 16,
+        }}
+        className="two-col"
+      >
+        <Card t={t}>
+          <div
+            style={{
+              fontSize: 13,
+              fontWeight: 600,
+              color: t.text,
+              marginBottom: 2,
+            }}
+          >
+            Navigations Over Time
           </div>
-          <div style={{ fontSize: 12, color: t.textSecondary }}>
-            This section is reserved for Grafana + Prometheus integration. Live
-            metrics will stream here.
+          <div style={{ fontSize: 11, color: t.textMuted, marginBottom: 20 }}>
+            {analyticsDays}-day view
           </div>
-        </div>
-      </Card>
+          <div
+            style={{
+              height: 140,
+              display: "flex",
+              alignItems: "flex-end",
+              gap: 8,
+            }}
+          >
+            {navigationTrend.map((item, i) => (
+              <div
+                key={i}
+                style={{
+                  flex: 1,
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 4,
+                  alignItems: "center",
+                }}
+              >
+                <div
+                  style={{
+                    width: "100%",
+                    background: t.accentBg,
+                    borderRadius: 6,
+                    height: (item.count / navMax) * 120,
+                    position: "relative",
+                    overflow: "hidden",
+                  }}
+                >
+                  <div
+                    style={{
+                      position: "absolute",
+                      bottom: 0,
+                      left: 0,
+                      right: 0,
+                      background: t.accent,
+                      height: "100%",
+                      borderRadius: 6,
+                    }}
+                  />
+                </div>
+                <span style={{ fontSize: 9, color: t.textMuted }}>
+                  {new Date(item.label).toLocaleDateString("en-IN", {
+                    day: "numeric",
+                    month: "short",
+                  })}
+                </span>
+              </div>
+            ))}
+          </div>
+        </Card>
+        <Card t={t}>
+          <div
+            style={{
+              fontSize: 13,
+              fontWeight: 600,
+              color: t.text,
+              marginBottom: 2,
+            }}
+          >
+            QR Scans Over Time
+          </div>
+          <div style={{ fontSize: 11, color: t.textMuted, marginBottom: 20 }}>
+            {analyticsDays}-day view
+          </div>
+          <div
+            style={{
+              height: 140,
+              display: "flex",
+              alignItems: "flex-end",
+              gap: 8,
+            }}
+          >
+            {qrTrend.map((item, i) => (
+              <div
+                key={i}
+                style={{
+                  flex: 1,
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 4,
+                  alignItems: "center",
+                }}
+              >
+                <div
+                  style={{
+                    width: "100%",
+                    background: `rgba(34,197,94,0.1)`,
+                    borderRadius: 6,
+                    height: (item.count / qrMax) * 120,
+                    position: "relative",
+                    overflow: "hidden",
+                  }}
+                >
+                  <div
+                    style={{
+                      position: "absolute",
+                      bottom: 0,
+                      left: 0,
+                      right: 0,
+                      background: "#22c55e",
+                      height: "100%",
+                      borderRadius: 6,
+                    }}
+                  />
+                </div>
+                <span style={{ fontSize: 9, color: t.textMuted }}>
+                  {new Date(item.label).toLocaleDateString("en-IN", {
+                    day: "numeric",
+                    month: "short",
+                  })}
+                </span>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+      <div
+        style={{ display: "grid", gridTemplateColumns: "1.5fr 1fr", gap: 16 }}
+        className="two-col"
+      >
+        <Card t={t}>
+          <div
+            style={{
+              fontSize: 13,
+              fontWeight: 600,
+              color: t.text,
+              marginBottom: 4,
+            }}
+          >
+            Popular Destinations
+          </div>
+          <div style={{ fontSize: 11, color: t.textMuted, marginBottom: 20 }}>
+            All time navigation count
+          </div>
+          {popularDestinations.map((d, i) => {
+            const max = Math.max(...popularDestinations.map((d) => d.count), 1);
+
+            const navMax = Math.max(...navigationTrend.map((x) => x.count), 1);
+
+            const qrMax = Math.max(...qrTrend.map((x) => x.count), 1);
+
+            return (
+              <HBar
+                key={i}
+                label={d.destination}
+                pct={(d.count / max) * 100}
+                count={d.count}
+                t={t}
+              />
+            );
+          })}
+        </Card>
+        <Card t={t}>
+          <div
+            style={{
+              fontSize: 13,
+              fontWeight: 600,
+              color: t.text,
+              marginBottom: 4,
+            }}
+          >
+            Traffic Distribution
+          </div>
+          <div style={{ fontSize: 11, color: t.textMuted, marginBottom: 16 }}>
+            By campus zone
+          </div>
+          <DonutChart
+            data={trafficDistribution.map((x) => ({
+              zone: x.name,
+              pct: x.percentage,
+            }))}
+            t={t}
+          />
+          <div
+            style={{
+              marginTop: 20,
+              padding: "14px",
+              background: t.bgInput,
+              borderRadius: 10,
+            }}
+          >
+            <div style={{ fontSize: 11, color: t.textMuted, marginBottom: 4 }}>
+              Future Integration
+            </div>
+            <div style={{ fontSize: 12, color: t.textSecondary }}>
+              This section is reserved for Grafana + Prometheus integration.
+              Live metrics will stream here.
+            </div>
+          </div>
+        </Card>
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 // ─── EVENTS PAGE ─────────────────────────────────────────────────────────────
 const EventsPage = ({
@@ -4200,36 +4272,7 @@ export default function AdminDashboard() {
           }
         }}
       />
-      <DeleteEventModal
-        open={!!deleteEvent}
-        event={deleteEvent}
-        t={t}
-        onClose={() => setDeleteEvent(null)}
-        onConfirm={async () => {
-          try {
-            const res = await fetch(
-              `http://localhost:8000/api/v1/events/${deleteEvent.id}`,
-              {
-                method: "DELETE",
-              },
-            );
 
-            if (!res.ok) {
-              throw new Error("Delete failed");
-            }
-
-            setDeleteEvent(null);
-
-            setEventRefreshKey((k) => k + 1);
-
-            addToast("Event deleted successfully", "success");
-          } catch (err) {
-            console.error(err);
-
-            addToast("Failed to delete event", "error");
-          }
-        }}
-      />
       <ViewEventModal
         open={!!viewEvent}
         event={viewEvent}

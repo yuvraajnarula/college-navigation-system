@@ -269,3 +269,29 @@ export async function liveLocationUpdate(payload) {
     throw error;
   }
 }
+
+export async function getNavigationTrend(days = 7) {
+  const response = await api.get(
+    `/dashboard/analytics/navigation-trend?days=${days}`,
+  );
+  return response.data;
+}
+
+export async function getQrTrend(days = 7) {
+  const response = await api.get(`/dashboard/analytics/qr-trend?days=${days}`);
+  return response.data;
+}
+
+export async function getPopularDestinations(days = 7) {
+  const response = await api.get(
+    `/dashboard/analytics/popular-destinations?days=${days}`,
+  );
+  return response.data;
+}
+
+export async function getTrafficDistribution(days = 7) {
+  const response = await api.get(
+    `/dashboard/analytics/traffic-distribution?days=${days}`,
+  );
+  return response.data;
+}
