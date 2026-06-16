@@ -205,6 +205,12 @@ function NavigationPage() {
         setRouteLoading(true);
         setError(null);
         const data = await findPath(from, to, role || "visitor");
+
+        if (!data.success) {
+          setError(data.error || data.message || "Unable to generate route.");
+          return;
+        }
+
         setPathResult(data);
         setOriginalPathResult(data);
       } catch (err) {
@@ -238,6 +244,11 @@ function NavigationPage() {
             to,
             role || "visitor",
           );
+
+          if (!route.success) {
+            setError(route.error || route.message);
+            return;
+          }
 
           setPathResult(route);
           setNavigationStarted(true);
@@ -769,6 +780,87 @@ function NavigationPage() {
                 </span>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+      {error && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(0,0,0,0.7)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 9999,
+            backdropFilter: "blur(6px)",
+          }}
+        >
+          <div
+            style={{
+              width: "90%",
+              maxWidth: "340px",
+              background: "var(--card)",
+              border: "1px solid var(--border)",
+              borderRadius: "20px",
+              padding: "2rem",
+              textAlign: "center",
+            }}
+          >
+            <div
+              style={{
+                fontSize: "3rem",
+                marginBottom: "1rem",
+              }}
+            >
+              ⚠️
+            </div>
+
+            <h2
+              style={{
+                color: "var(--text-1)",
+                marginBottom: "0.75rem",
+              }}
+            >
+              Route Not Available
+            </h2>
+
+            <p
+              style={{
+                color: "var(--text-2)",
+                marginBottom: "1.5rem",
+                lineHeight: 1.5,
+              }}
+            >
+              {error}
+            </p>
+
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "center",
+                marginTop: "1.5rem",
+              }}
+            >
+              <button
+                onClick={() => {
+                  setError(null);
+                  navigate("/dashboard");
+                }}
+                style={{
+                  padding: "0.9rem 1.5rem",
+                  borderRadius: "12px",
+                  border: "none",
+                  background: "var(--accent)",
+                  color: "#fff",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  minWidth: "180px",
+                }}
+              >
+                Back to Dashboard
+              </button>
+            </div>
           </div>
         </div>
       )}
