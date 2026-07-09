@@ -317,7 +317,8 @@ class AccessController:
  
 
 def create_graph_with_access_control():
-    csv_path = os.path.join("..", "Main_Map_csv.csv")
+    current_dir = os.path.dirname(os.path.abspath(__file__))
+    csv_path = os.path.abspath(os.path.join(current_dir, "..", "..", "..", "Main_Map_csv.csv"))
     coord_tolerance = 0.00005
     snap_threshold = 15
 
