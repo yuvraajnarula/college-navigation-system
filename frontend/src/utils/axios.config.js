@@ -1,9 +1,11 @@
 import axios from 'axios';
 
-// Create axios instance with base URL
+const API_BASE = process.env.REACT_APP_API_URL?.replace(/\/api\/v1\/?$/, '') 
+  || 'http://localhost:8000';
+
 const api = axios.create({
-  baseURL: 'http://localhost:8000', // Your FastAPI backend URL
-  withCredentials: true, // Important for cookies
+  baseURL: API_BASE,
+  withCredentials: true,
 });
 
 export default api;
