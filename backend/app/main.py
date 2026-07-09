@@ -7,7 +7,8 @@ from app.services.ratelimiter import rate_limiter
 from app.api.routes import event
 from app.api.routes.activity import router as activity_router
 from app.api.routes.dashboard import router as dashboard_router
-
+import os
+from dotenv import load_dotenv
 
 app = FastAPI(
     title="College Navigation System",
@@ -17,7 +18,7 @@ app = FastAPI(
 # ---------------- CORS FIX ----------------
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origins=[os.getenv("FRONTEND")],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
