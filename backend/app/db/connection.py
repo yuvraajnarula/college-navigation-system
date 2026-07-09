@@ -27,6 +27,10 @@ class DatabaseService:
                     "MOTHERDUCK_CONNECTION_STRING is not set. "
                     "Set it in your environment (e.g. md:dbname?motherduck_token=...)."
                 )
+        if 'foreign_keys' not in db_path:
+            sep = '&' if '?' in db_path else '?'
+            db_path = f"{db_path}{sep}foreign_keys=0"
+
         self.db_path = db_path
         self.conn = None
         self.lock = threading.Lock()
