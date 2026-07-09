@@ -4,9 +4,14 @@ from app.db.connection import get_db
 
 
 class EventService:
-
     def __init__(self):
-        self.db = get_db()
+        self._db = None
+
+    @property
+    def db(self):
+        if self._db is None:
+            self._db = get_db()
+        return self._db
 
     def get_all_events(self):
         results = self.db.conn.execute("""
@@ -25,12 +30,11 @@ class EventService:
         """).fetchall()
 
         events = []
+        now = datetime.now()
 
         for row in results:
-
             start_time = datetime.fromisoformat(str(row[5]))
             end_time = datetime.fromisoformat(str(row[6]))
-            now = datetime.now()
 
             if now < start_time:
                 status = "upcoming"
@@ -83,7 +87,6 @@ class EventService:
             "EVENT_CREATED",
             f"Created event '{event_data.title}'"
         )
-
         return event_id
 
     def delete_event(self, event_id: str):
@@ -92,6 +95,7 @@ class EventService:
             FROM events
             WHERE id = ?
         """, (event_id,)).fetchone()
+
         self.db.conn.execute("""
             DELETE FROM events
             WHERE id = ?
@@ -103,7 +107,6 @@ class EventService:
                 "EVENT_DELETED",
                 f"Deleted event '{event[0]}'"
             )
-
         return True
 
     def update_event(self, event_id: str, event_data):
@@ -132,12 +135,14 @@ class EventService:
             "EVENT_UPDATED",
             f"Updated event '{event_data.title}'"
         )
-
         return True
 
 
-event_service = EventService()
-
+# Singleton instance (created lazily)
+_event_service = None
 
 def get_event_service():
-    return event_service
+    global _event_service
+    if _event_service is None:
+        _event_service = EventService()
+    return _event_service
