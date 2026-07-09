@@ -30,6 +30,9 @@ async def startup():
     print("Initializing Redis...")
     await redis_manager.init_redis()
     rate_limiter.redis = redis_manager.redis_client
+
+    # Initialise database (now safe)
+    from app.db.connection import get_db
     get_db()
     print("Backend ready.")
 

@@ -9,152 +9,164 @@ from dotenv import load_dotenv
 
 load_dotenv()
 os.environ.setdefault("HOME", "/tmp")
+
 class DatabaseService:
-    def __init__(self, db_path: str = f"{os.getenv('db')}"):
+    def __init__(self, db_path: str = None):
+        # If no path given, try to read from environment variable "db"
+        if db_path is None:
+            db_path = os.getenv("db")
+            if not db_path:
+                # Fallback to a default in /tmp for serverless
+                db_path = "/tmp/campus_navigation.db"
         self.db_path = db_path
         self.conn = None
         self.lock = threading.Lock()
-        self.init_db()
-    
+        # IMPORTANT: do NOT call init_db() here – we'll call it explicitly later
+
     def init_db(self):
-        """Initialize database connection and create tables"""
-        print(self.db_path)
+        """Initialize database connection and create tables.
+        This method is safe to call once; subsequent calls are no-ops.
+        """
+        with self.lock:
+            if self.conn is not None:
+                # Already initialised
+                return
 
-        self.conn = duckdb.connect(
-            self.db_path,
-            read_only=False,
-        )
-        
-        # Create users table
-        self.conn.execute("""
-            CREATE TABLE IF NOT EXISTS users (
-                uuid VARCHAR PRIMARY KEY,
-                username VARCHAR UNIQUE NOT NULL,
-                email VARCHAR UNIQUE NOT NULL,
-                full_name VARCHAR NOT NULL,
-                hashed_password VARCHAR NOT NULL,
-                role VARCHAR NOT NULL,
-                campus_id VARCHAR,  
-                coords DOUBLE[],
-                is_active BOOLEAN DEFAULT TRUE,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            self.conn = duckdb.connect(
+                self.db_path,
+                read_only=False,
             )
-        """)
-        
-        # Create sessions table
-        self.conn.execute("""
-            CREATE TABLE IF NOT EXISTS user_sessions (
-                session_id VARCHAR PRIMARY KEY,
-                user_uuid VARCHAR,
-                ip_address VARCHAR,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                expires_at TIMESTAMP,
-                FOREIGN KEY (user_uuid) REFERENCES users(uuid)
-            )
-        """)
+            
+            # Create users table
+            self.conn.execute("""
+                CREATE TABLE IF NOT EXISTS users (
+                    uuid VARCHAR PRIMARY KEY,
+                    username VARCHAR UNIQUE NOT NULL,
+                    email VARCHAR UNIQUE NOT NULL,
+                    full_name VARCHAR NOT NULL,
+                    hashed_password VARCHAR NOT NULL,
+                    role VARCHAR NOT NULL,
+                    campus_id VARCHAR,  
+                    coords DOUBLE[],
+                    is_active BOOLEAN DEFAULT TRUE,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+            
+            # Create sessions table
+            self.conn.execute("""
+                CREATE TABLE IF NOT EXISTS user_sessions (
+                    session_id VARCHAR PRIMARY KEY,
+                    user_uuid VARCHAR,
+                    ip_address VARCHAR,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    expires_at TIMESTAMP,
+                    FOREIGN KEY (user_uuid) REFERENCES users(uuid)
+                )
+            """)
 
-        # Create events table
-        self.conn.execute("""
-            CREATE TABLE IF NOT EXISTS events (
-                id VARCHAR PRIMARY KEY,
-                title VARCHAR NOT NULL,
-                description TEXT,
-                location VARCHAR NOT NULL,
-                category VARCHAR,
-                start_time TIMESTAMP,
-                end_time TIMESTAMP,
-                status VARCHAR DEFAULT 'upcoming',
-                attendees INTEGER DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        """)
+            # Create events table
+            self.conn.execute("""
+                CREATE TABLE IF NOT EXISTS events (
+                    id VARCHAR PRIMARY KEY,
+                    title VARCHAR NOT NULL,
+                    description TEXT,
+                    location VARCHAR NOT NULL,
+                    category VARCHAR,
+                    start_time TIMESTAMP,
+                    end_time TIMESTAMP,
+                    status VARCHAR DEFAULT 'upcoming',
+                    attendees INTEGER DEFAULT 0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
 
-        # Create QR codes table
-        self.conn.execute("""
-            CREATE TABLE IF NOT EXISTS qr_codes (
-                id VARCHAR PRIMARY KEY,
-                location_name VARCHAR NOT NULL,
-                location_id VARCHAR,
-                qr_data TEXT NOT NULL,
-                total_scans INTEGER DEFAULT 0,
-                status VARCHAR DEFAULT 'active',
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        """)
+            # Create QR codes table
+            self.conn.execute("""
+                CREATE TABLE IF NOT EXISTS qr_codes (
+                    id VARCHAR PRIMARY KEY,
+                    location_name VARCHAR NOT NULL,
+                    location_id VARCHAR,
+                    qr_data TEXT NOT NULL,
+                    total_scans INTEGER DEFAULT 0,
+                    status VARCHAR DEFAULT 'active',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
 
-        # Create scan logs table
-        self.conn.execute("""
-            CREATE TABLE IF NOT EXISTS scan_logs (
-                id VARCHAR PRIMARY KEY,
-                user_uuid VARCHAR,
-                qr_id VARCHAR,
-                location_name VARCHAR,
-                scanned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (user_uuid) REFERENCES users(uuid),
-                FOREIGN KEY (qr_id) REFERENCES qr_codes(id)
-            )
-        """)
+            # Create scan logs table
+            self.conn.execute("""
+                CREATE TABLE IF NOT EXISTS scan_logs (
+                    id VARCHAR PRIMARY KEY,
+                    user_uuid VARCHAR,
+                    qr_id VARCHAR,
+                    location_name VARCHAR,
+                    scanned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (user_uuid) REFERENCES users(uuid),
+                    FOREIGN KEY (qr_id) REFERENCES qr_codes(id)
+                )
+            """)
 
-        # Create navigation logs table
-        self.conn.execute("""
-            CREATE TABLE IF NOT EXISTS navigation_logs (
-                id VARCHAR PRIMARY KEY,
-                user_uuid VARCHAR,
-                start_location VARCHAR NOT NULL,
-                end_location VARCHAR NOT NULL,
-                started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                completed_at TIMESTAMP,
-                FOREIGN KEY (user_uuid) REFERENCES users(uuid)
-            )
-        """)
+            # Create navigation logs table
+            self.conn.execute("""
+                CREATE TABLE IF NOT EXISTS navigation_logs (
+                    id VARCHAR PRIMARY KEY,
+                    user_uuid VARCHAR,
+                    start_location VARCHAR NOT NULL,
+                    end_location VARCHAR NOT NULL,
+                    started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    completed_at TIMESTAMP,
+                    FOREIGN KEY (user_uuid) REFERENCES users(uuid)
+                )
+            """)
 
-        # Create activity logs table
-        self.conn.execute("""
-            CREATE TABLE IF NOT EXISTS activity_logs (
-                id VARCHAR PRIMARY KEY,
-                user_uuid VARCHAR,
-                action_type VARCHAR NOT NULL,
-                description TEXT,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (user_uuid) REFERENCES users(uuid)
-            )
-        """)
-        
-        # Create indexes
-        self.conn.execute("CREATE INDEX IF NOT EXISTS idx_users_email ON users(email)")
-        self.conn.execute("CREATE INDEX IF NOT EXISTS idx_users_username ON users(username)")
-        self.conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_user ON user_sessions(user_uuid)")
-        self.conn.execute("CREATE INDEX IF NOT EXISTS idx_events_status ON events(status)")
+            # Create activity logs table
+            self.conn.execute("""
+                CREATE TABLE IF NOT EXISTS activity_logs (
+                    id VARCHAR PRIMARY KEY,
+                    user_uuid VARCHAR,
+                    action_type VARCHAR NOT NULL,
+                    description TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (user_uuid) REFERENCES users(uuid)
+                )
+            """)
+            
+            # Create indexes
+            self.conn.execute("CREATE INDEX IF NOT EXISTS idx_users_email ON users(email)")
+            self.conn.execute("CREATE INDEX IF NOT EXISTS idx_users_username ON users(username)")
+            self.conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_user ON user_sessions(user_uuid)")
+            self.conn.execute("CREATE INDEX IF NOT EXISTS idx_events_status ON events(status)")
 
-        self.conn.execute("""
-            CREATE INDEX IF NOT EXISTS idx_qr_status
-            ON qr_codes(status)
-        """)
+            self.conn.execute("""
+                CREATE INDEX IF NOT EXISTS idx_qr_status
+                ON qr_codes(status)
+            """)
 
-        self.conn.execute(""" 
-            CREATE INDEX IF NOT EXISTS idx_scan_user
-            ON scan_logs(user_uuid)
-        """)
+            self.conn.execute(""" 
+                CREATE INDEX IF NOT EXISTS idx_scan_user
+                ON scan_logs(user_uuid)
+            """)
 
-        self.conn.execute("""
-            CREATE INDEX IF NOT EXISTS idx_scan_qr
-            ON scan_logs(qr_id)
-        """)
+            self.conn.execute("""
+                CREATE INDEX IF NOT EXISTS idx_scan_qr
+                ON scan_logs(qr_id)
+            """)
 
-        self.conn.execute("""
-            CREATE INDEX IF NOT EXISTS idx_nav_user
-            ON navigation_logs(user_uuid)
-        """)
+            self.conn.execute("""
+                CREATE INDEX IF NOT EXISTS idx_nav_user
+                ON navigation_logs(user_uuid)
+            """)
 
-        self.conn.execute("""
-            CREATE INDEX IF NOT EXISTS idx_activity_user
-            ON activity_logs(user_uuid)
-        """)
-        
-        # Default users
-        self._create_default_users()
+            self.conn.execute("""
+                CREATE INDEX IF NOT EXISTS idx_activity_user
+                ON activity_logs(user_uuid)
+            """)
+            
+            # Default users
+            self._create_default_users()
 
     def execute(self, query, params=None):
         with self.lock:
@@ -162,20 +174,16 @@ class DatabaseService:
                 return self.conn.execute(query, params)
             return self.conn.execute(query)
 
-
     def fetchone(self, query, params=None):
         with self.lock:
             if params:
                 return self.conn.execute(query, params).fetchone()
-
             return self.conn.execute(query).fetchone()
-
 
     def fetchall(self, query, params=None):
         with self.lock:
             if params:
                 return self.conn.execute(query, params).fetchall()
-
             return self.conn.execute(query).fetchall()
     
     def _create_default_users(self):
@@ -402,7 +410,6 @@ class DatabaseService:
             action_type,
             description
         ))
-
 
     def get_activity_logs(self, limit=100):
         rows = self.fetchall("""
@@ -652,9 +659,13 @@ class DatabaseService:
             self.conn.close()
 
 
-# ✅ Initialize DB immediately (fixes health check)
-db_service = DatabaseService()
-
+# Global singleton – not initialised until get_db() is called
+_db_service = None
 
 def get_db():
-    return db_service
+    """Returns a DatabaseService instance, initialising it on first call."""
+    global _db_service
+    if _db_service is None:
+        _db_service = DatabaseService()
+        _db_service.init_db()
+    return _db_service
