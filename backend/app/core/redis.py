@@ -1,20 +1,20 @@
-from upstash_redis.asyncio import Redis
-
+from redis.asyncio import Redis
+import os
 
 class RedisManager:
     def __init__(self):
-        self.redis_client = None
+        self._client: Redis | None = None
 
-    def get_redis(self):
-        """Lazy init — connects on first real use, not at startup."""
-        if self.redis_client is None:
-            self.redis_client = Redis.from_env()
-        return self.redis_client
+    def get_redis(self) -> Redis:
+        if self._client is None:
+            redis_url = os.getenv("REDIS_URL", "redis://localhost:6379")
+            # For Upstash, ensure decode_responses=True to get strings
+            self._client = Redis.from_url(redis_url, decode_responses=True)
+        return self._client
 
     async def close_redis(self):
-        if self.redis_client:
-            await self.redis_client.close()
-            self.redis_client = None
-
+        if self._client:
+            await self._client.close()
+            self._client = None
 
 redis_manager = RedisManager()
