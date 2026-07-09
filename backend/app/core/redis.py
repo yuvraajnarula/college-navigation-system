@@ -8,8 +8,13 @@ class RedisManager:
     def get_redis(self) -> Redis:
         if self._client is None:
             redis_url = os.getenv("REDIS_URL", "redis://localhost:6379")
-            # For Upstash, ensure decode_responses=True to get strings
-            self._client = Redis.from_url(redis_url, decode_responses=True)
+            self._client = Redis.from_url(
+                redis_url,
+                decode_responses=True,
+                socket_connect_timeout=5, 
+                socket_timeout=5,         
+                retry_on_timeout=True,
+            )
         return self._client
 
     async def close_redis(self):
