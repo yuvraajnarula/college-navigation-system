@@ -8,7 +8,7 @@ import os
 from dotenv import load_dotenv
 
 load_dotenv()
-
+os.environ.setdefault("HOME", "/tmp")
 class DatabaseService:
     def __init__(self, db_path: str = f"{os.getenv('db')}"):
         self.db_path = db_path
@@ -23,8 +23,6 @@ class DatabaseService:
         self.conn = duckdb.connect(
             self.db_path,
             read_only=False,
-            config={'home_directory': '/tmp'}
-
         )
         
         # Create users table
