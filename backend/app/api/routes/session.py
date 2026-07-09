@@ -1,3 +1,4 @@
+# session.py
 from fastapi import APIRouter, Depends, HTTPException, status, Response, Request
 from app.schemas.User import UserLogin, UserRegister, SessionUser, UserResponse, UserRole
 from app.services.auth import get_auth_service   # changed import

@@ -1,27 +1,27 @@
-from tracemalloc import start
-
 from app.db.connection import get_db
 from fastapi import APIRouter, HTTPException, Depends
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from typing import List, Optional
 import csv
 import os
+import threading
 from app.api.deps import get_current_user
 from app.services.routing_engine import get_routing_engine
 from app.api.graph import (
     get_cached_graph,
     find_accessible_path,
 )
-from pathlib import Path
 import traceback
-import math
 
 from math import radians, sin, cos, sqrt, asin
 
 OFF_ROUTE_THRESHOLD_METERS = 20
 
+
 def normalize_location_name(name: str) -> str:
     return " ".join(name.lower().strip().split())
+
 
 def resolve_location_name(input_name: str, graph_nodes):
     normalized_input = normalize_location_name(input_name)
@@ -32,6 +32,7 @@ def resolve_location_name(input_name: str, graph_nodes):
     }
 
     return normalized_lookup.get(normalized_input)
+
 
 router = APIRouter(prefix="/locations", tags=["Locations"])
 
@@ -84,6 +85,7 @@ class RouteResponse(BaseModel):
     message: str
     error: Optional[str] = None
 
+
 def haversine_distance(lat1, lon1, lat2, lon2):
     R = 6371000
 
@@ -100,6 +102,7 @@ def haversine_distance(lat1, lon1, lat2, lon2):
     c = 2 * asin(sqrt(a))
 
     return R * c
+
 
 class RouteCoordinateInput(BaseModel):
     latitude: float
@@ -160,8 +163,17 @@ def parse_wkt_coordinates(wkt: str):
     return None, None
 
 
-def parse_csv_file():
-    """Parse the CSV file and separate points and lines"""
+# ---------------- CSV CACHE ----------------
+# The CSV never changes at runtime, so parse it once and reuse the result
+# instead of hitting disk on every single request. Guarded by a lock so
+# concurrent first-requests don't all parse it at once.
+_csv_cache_lock = threading.Lock()
+_csv_cache: Optional[tuple] = None  # (points, lines)
+
+
+def _parse_csv_file_uncached():
+    """Parse the CSV file and separate points and lines. Blocking/sync —
+    only call this from inside run_in_threadpool or the cache loader below."""
 
     current_dir = os.path.dirname(__file__)
 
@@ -175,8 +187,6 @@ def parse_csv_file():
     )
 
     csv_file_path = os.path.abspath(csv_file_path)
-
-    print(csv_file_path)
 
     if not os.path.exists(csv_file_path):
         raise HTTPException(status_code=404, detail="CSV file not found")
@@ -239,12 +249,28 @@ def parse_csv_file():
         )
 
 
+def _get_parsed_csv_sync():
+    """Returns cached (points, lines), parsing once on first call."""
+    global _csv_cache
+    with _csv_cache_lock:
+        if _csv_cache is None:
+            _csv_cache = _parse_csv_file_uncached()
+        return _csv_cache
+
+
+async def parse_csv_file():
+    """Async-safe accessor: runs the (cached, so usually instant) parse
+    in a threadpool so it never blocks the event loop, even on the
+    first cold call."""
+    return await run_in_threadpool(_get_parsed_csv_sync)
+
+
 @router.get("", response_model=LocationResponse)
 async def get_locations(current_user=Depends(get_current_user)):
 
     try:
 
-        points, lines = parse_csv_file()
+        points, lines = await parse_csv_file()
 
         return LocationResponse(
             points=points,
@@ -266,7 +292,7 @@ async def get_points(current_user=Depends(get_current_user)):
 
     try:
 
-        points, _ = parse_csv_file()
+        points, _ = await parse_csv_file()
 
         return {"points": points}
 
@@ -285,7 +311,7 @@ async def get_lines(current_user=Depends(get_current_user)):
 
     try:
 
-        _, lines = parse_csv_file()
+        _, lines = await parse_csv_file()
 
         return {"lines": lines}
 
@@ -307,7 +333,7 @@ async def search_location(
 
     try:
 
-        points, lines = parse_csv_file()
+        points, lines = await parse_csv_file()
 
         found_points = [
             point for point in points
@@ -341,7 +367,7 @@ async def get_routing_points(
 
     try:
 
-        points, _ = parse_csv_file()
+        points, _ = await parse_csv_file()
 
         routing_points = []
 
@@ -360,252 +386,211 @@ async def get_routing_points(
         )
 
 
+def _find_path_sync(start: str, end: str, user_uuid: str):
+    """All the blocking work for findPath: graph load, pathfinding, and
+    the MotherDuck log_navigation call. Runs inside a threadpool so it
+    never blocks the event loop."""
+
+    print(f"🔍 Received request: {start} -> {end}")
+
+    print("🔄 Loading cached graph...")
+
+    G, node_coords, AC = get_cached_graph()
+
+    print(f"✅ Graph loaded with {len(G.nodes)} nodes")
+
+    resolved_start = resolve_location_name(start, G.nodes)
+    resolved_end = resolve_location_name(end, G.nodes)
+
+    if resolved_start is None:
+        return RouteResponse(
+            success=False,
+            message="Location not found",
+            error=f"Start location '{start}' not found"
+        )
+
+    if resolved_end is None:
+        return RouteResponse(
+            success=False,
+            message="Location not found",
+            error=f"End location '{end}' not found"
+        )
+
+    print(f"🔍 Finding path: {resolved_start} -> {resolved_end}")
+
+    result = find_accessible_path(G, AC, resolved_start, resolved_end)
+
+    if result is None:
+        return RouteResponse(success=False, message="No path found")
+
+    path = result["path"]
+
+    print(f"✅ Path found with {len(path)} nodes")
+
+    total_distance = 0
+    coordinates = []
+    segments = []
+
+    for i, node in enumerate(path):
+
+        coord = node_coords.get(node)
+
+        if coord:
+            coordinates.append(
+                RouteCoordinate(id=node, longitude=coord[0], latitude=coord[1])
+            )
+
+        if i < len(path) - 1:
+
+            next_node = path[i + 1]
+
+            if G.has_edge(node, next_node):
+
+                distance = G[node][next_node]["weight"]
+                total_distance += distance
+
+                segments.append(
+                    RouteSegment(
+                        from_node=node,
+                        to_node=next_node,
+                        distance_m=round(distance, 2)
+                    )
+                )
+
+    db = get_db()
+    db.log_navigation(user_uuid, start, end)
+
+    return RouteResponse(
+        success=True,
+        path=path,
+        coordinates=coordinates,
+        distance_m=round(total_distance, 2),
+        segments=segments,
+        destination_status=result["destination_status"],
+        message=(
+            f"Path found with {len(path)} nodes, "
+            f"total distance: {round(total_distance, 2)}m"
+        ),
+        error=None
+    )
+
+
 @router.post("/findPath")
 async def find_path_debug(
     route_request: RouteRequest,
     current_user=Depends(get_current_user)
 ):
     try:
-
-        print(
-            f"🔍 Received request: "
-            f"{route_request.start} -> {route_request.end}"
-        )
-
-        print("🔄 Loading cached graph...")
-
-        G, node_coords, AC = get_cached_graph()
-
-        print(f"✅ Graph loaded with {len(G.nodes)} nodes")
-
-        resolved_start = resolve_location_name(
+        return await run_in_threadpool(
+            _find_path_sync,
             route_request.start,
-            G.nodes
-        )
-
-        resolved_end = resolve_location_name(
             route_request.end,
-            G.nodes
-        )
-
-        if resolved_start is None:
-
-            return RouteResponse(
-                success=False,
-                message="Location not found",
-                error=(
-                    f"Start location "
-                    f"'{route_request.start}' not found"
-                )
-            )
-
-        if resolved_end is None:
-
-            return RouteResponse(
-                success=False,
-                message="Location not found",
-                error=(
-                    f"End location "
-                    f"'{route_request.end}' not found"
-                )
-            )
-
-        print(
-            f"🔍 Finding path: "
-            f"{resolved_start} -> {resolved_end}"
-        )
-
-        result = find_accessible_path(
-            G,
-            AC,
-            resolved_start,
-            resolved_end
-        )
-
-        if result is None:
-            return RouteResponse(
-                success=False,
-                message="No path found"
-            )
-
-        path = result["path"]
-
-        print(f"✅ Path found with {len(path)} nodes")
-
-        total_distance = 0
-        coordinates = []
-        segments = []
-
-        for i, node in enumerate(path):
-
-            coord = node_coords.get(node)
-
-            if coord:
-
-                coordinates.append(
-                    RouteCoordinate(
-                        id=node,
-                        longitude=coord[0],
-                        latitude=coord[1]
-                    )
-                )
-
-            if i < len(path) - 1:
-
-                next_node = path[i + 1]
-
-                if G.has_edge(node, next_node):
-
-                    distance = G[node][next_node]["weight"]
-
-                    total_distance += distance
-
-                    segments.append(
-                        RouteSegment(
-                            from_node=node,
-                            to_node=next_node,
-                            distance_m=round(distance, 2)
-                        )
-                    )
-        from app.db.connection import get_db
-
-        db = get_db()
-
-        db.log_navigation(
-            current_user.uuid,
-            route_request.start,
-            route_request.end
-        )
-
-        return RouteResponse(
-            success=True,
-            path=path,
-            coordinates=coordinates,
-            distance_m=round(total_distance, 2),
-            segments=segments,
-            destination_status=result["destination_status"],
-            message=(
-                f"Path found with {len(path)} nodes, "
-                f"total distance: "
-                f"{round(total_distance, 2)}m"
-            ),
-            error=None
+            current_user.uuid
         )
 
     except Exception as e:
-
         print(f"❌ Error: {str(e)}")
-
         traceback.print_exc()
 
         return RouteResponse(
             success=False,
             message="Internal server error",
             error=str(e)
-        )    
+        )
+
+
+def _live_location_update_sync(
+    latitude: float,
+    longitude: float,
+    destination: str,
+    route_coordinates: List[RouteCoordinateInput]
+):
+    """Blocking work for live_location_update: graph scan + optional
+    reroute. Runs in a threadpool."""
+
+    G, node_coords, AC = get_cached_graph()
+
+    nearest_node = None
+    min_graph_distance = float("inf")
+
+    for node, coords in node_coords.items():
+
+        lon, lat = coords
+
+        dist = haversine_distance(latitude, longitude, lat, lon)
+
+        if dist < min_graph_distance:
+            min_graph_distance = dist
+            nearest_node = (node, lat, lon)
+
+    if nearest_node is None:
+        raise HTTPException(status_code=500, detail="Could not snap to graph")
+
+    min_route_distance = float("inf")
+
+    for point in route_coordinates:
+
+        dist = haversine_distance(latitude, longitude, point.latitude, point.longitude)
+
+        if dist < min_route_distance:
+            min_route_distance = dist
+
+    if min_route_distance == float("inf"):
+        min_route_distance = 0
+
+    is_off_route = min_route_distance > OFF_ROUTE_THRESHOLD_METERS
+
+    rerouted = False
+    new_path = None
+    new_coordinates = None
+
+    if is_off_route:
+
+        reroute_result = find_accessible_path(G, AC, nearest_node[0], destination)
+
+        if reroute_result is not None:
+
+            rerouted = True
+            new_path = reroute_result["path"]
+            new_coordinates = []
+
+            for node in new_path:
+
+                coord = node_coords.get(node)
+
+                if coord:
+                    new_coordinates.append(
+                        RouteCoordinate(id=node, longitude=coord[0], latitude=coord[1])
+                    )
+
+    return LiveLocationResponse(
+        nearest_node=nearest_node[0],
+        snapped_latitude=nearest_node[1],
+        snapped_longitude=nearest_node[2],
+        is_off_route=is_off_route,
+        distance_from_route_m=round(min_route_distance, 2),
+        rerouted=rerouted,
+        new_path=new_path,
+        new_coordinates=new_coordinates
+    )
+
+
 @router.post("/live-location-update", response_model=LiveLocationResponse)
 async def live_location_update(
     request: DeviationCheckRequest,
     current_user=Depends(get_current_user)
 ):
     try:
-
-        G, node_coords, AC = get_cached_graph()
-
-        nearest_node = None
-        min_graph_distance = float("inf")
-
-        # Find nearest graph node
-        for node, coords in node_coords.items():
-
-            lon, lat = coords
-
-            dist = haversine_distance(
-                request.latitude,
-                request.longitude,
-                lat,
-                lon
-            )
-
-            if dist < min_graph_distance:
-                min_graph_distance = dist
-                nearest_node = (node, lat, lon)
-
-        if nearest_node is None:
-            raise HTTPException(
-                status_code=500,
-                detail="Could not snap to graph"
-            )
-
-        # Check route deviation
-        min_route_distance = float("inf")
-
-        for point in request.route_coordinates:
-
-            dist = haversine_distance(
-                request.latitude,
-                request.longitude,
-                point.latitude,
-                point.longitude
-            )
-
-            if dist < min_route_distance:
-                min_route_distance = dist
-
-        if min_route_distance == float("inf"):
-            min_route_distance = 0
-
-        is_off_route = min_route_distance > OFF_ROUTE_THRESHOLD_METERS
-
-        rerouted = False
-        new_path = None
-        new_coordinates = None
-
-        if is_off_route:
-
-            reroute_result = find_accessible_path(
-                G,
-                AC,
-                nearest_node[0],
-                request.destination
-            )
-
-            if reroute_result is not None:
-
-                rerouted = True
-                new_path = reroute_result["path"]
-
-                new_coordinates = []
-
-                for node in new_path:
-
-                    coord = node_coords.get(node)
-
-                    if coord:
-
-                        new_coordinates.append(
-                            RouteCoordinate(
-                                id=node,
-                                longitude=coord[0],
-                                latitude=coord[1]
-                            )
-                        )
-
-        return LiveLocationResponse(
-            nearest_node=nearest_node[0],
-            snapped_latitude=nearest_node[1],
-            snapped_longitude=nearest_node[2],
-            is_off_route=is_off_route,
-            distance_from_route_m=round(min_route_distance, 2),
-
-            rerouted=rerouted,
-            new_path=new_path,
-            new_coordinates=new_coordinates
+        return await run_in_threadpool(
+            _live_location_update_sync,
+            request.latitude,
+            request.longitude,
+            request.destination,
+            request.route_coordinates
         )
+
+    except HTTPException:
+        raise
 
     except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=str(e)
-        )
-    
+        raise HTTPException(status_code=500, detail=str(e))

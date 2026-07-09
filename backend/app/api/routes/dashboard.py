@@ -30,21 +30,25 @@ def navigation_trend():
 
 @router.get("/analytics/navigation-trend")
 def analytics_navigation_trend(days: int = 7):
+    db = get_db()
     return db.get_navigation_trend_analytics(days)
 
 
 @router.get("/analytics/qr-trend")
 def analytics_qr_trend(days: int = 7):
+    db = get_db()
     return db.get_qr_trend(days)
 
 
 @router.get("/analytics/popular-destinations")
 def analytics_popular_destinations(days: int = 7):
+    db = get_db()
     return db.get_popular_destinations_analytics(days)
 
 
 @router.get("/analytics/traffic-distribution")
 def analytics_traffic_distribution(days: int = 7):
+    db = get_db()
     return db.get_traffic_distribution(days)
 
 @router.get("/debug/tables")
