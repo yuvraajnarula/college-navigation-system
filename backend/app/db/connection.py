@@ -4,10 +4,13 @@ from typing import List, Optional, Dict, Any
 from app.schemas.User import UserRole
 from app.core.security import get_password_hash
 import threading
+import os 
+from dotenv import load_dotenv
 
+load_dotenv()
 
 class DatabaseService:
-    def __init__(self, db_path: str = "campus_navigation.db"):
+    def __init__(self, db_path: str = f"{os.getenv('db')}"):
         self.db_path = db_path
         self.conn = None
         self.lock = threading.Lock()
@@ -15,6 +18,8 @@ class DatabaseService:
     
     def init_db(self):
         """Initialize database connection and create tables"""
+        print(self.db_path)
+
         self.conn = duckdb.connect(
             self.db_path,
             read_only=False

@@ -9,7 +9,7 @@ from app.api.routes.activity import router as activity_router
 from app.api.routes.dashboard import router as dashboard_router
 import os
 from dotenv import load_dotenv
-
+load_dotenv()
 app = FastAPI(
     title="College Navigation System",
     version="1.0.0",
