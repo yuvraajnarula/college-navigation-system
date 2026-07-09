@@ -28,18 +28,15 @@ app.add_middleware(
 @app.on_event("startup")
 async def startup():
     print("Initializing Redis...")
-    await redis_manager.init_redis()
+    redis_manager.init_redis()          # sync, no await
     rate_limiter.redis = redis_manager.redis_client
-
-    # Initialise database (now safe)
-    from app.db.connection import get_db
-    get_db()
+    get_db()                            # lazy init (safe)
     print("Backend ready.")
 
 
 @app.on_event("shutdown")
 async def shutdown():
-    await redis_manager.close_redis()
+    redis_manager.close_redis()         # sync
     print("Redis closed.")
 
 

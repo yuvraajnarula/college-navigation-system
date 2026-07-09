@@ -6,11 +6,11 @@ router = APIRouter(
     tags=["Dashboard"]
 )
 
-db = get_db()
 
 
 @router.get("/stats")
 def get_dashboard_stats():
+    db = get_db()
     return db.get_dashboard_stats()
 
 @router.get("/navigation-test")

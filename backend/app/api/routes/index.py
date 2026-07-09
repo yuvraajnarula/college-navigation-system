@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 from app.core.redis import redis_manager
-from app.db.connection import db_service, get_db
+from app.db.connection import get_db
 
 router = APIRouter()
 
@@ -16,7 +16,9 @@ async def health():
         redis_status = "connected"
 
         # Test DuckDB
-        db_status = "connected" if db_service.conn is not None else "disconnected"
+        db = get_db()
+
+        db_status = "connected" if db.conn is not None else "disconnected"
 
         overall = "healthy" if redis_status == "connected" and db_status == "connected" else "degraded"
 
