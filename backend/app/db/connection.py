@@ -144,11 +144,20 @@ class DatabaseService:
         return self.get_user_by_uuid(user_uuid)
 
     def update_user_coords(self, user_uuid: str, coords: List[float]):
-        self.conn.execute("""
-            UPDATE users
-            SET coords = ?, updated_at = CURRENT_TIMESTAMP
-            WHERE uuid = ?
-        """, (coords, user_uuid))
+        with self.lock:
+            # Disable FK checks for this operation
+            self.conn.execute("PRAGMA foreign_keys = 0;")
+            try:
+                self.conn.execute("""
+                    UPDATE users
+                    SET coords = ?, updated_at = CURRENT_TIMESTAMP
+                    WHERE uuid = ?
+                """, (coords, user_uuid))
+            finally:
+                # Re-enable FK checks
+                self.conn.execute("PRAGMA foreign_keys = 1;")
+
+
 
     def update_user_profile(self, user_uuid: str, update_data: Dict[str, Any]):
         allowed = ["username", "full_name", "campus_id", "coords"]
