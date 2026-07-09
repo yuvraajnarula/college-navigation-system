@@ -22,7 +22,9 @@ class DatabaseService:
 
         self.conn = duckdb.connect(
             self.db_path,
-            read_only=False
+            read_only=False,
+            config={'home_directory': '/tmp'}
+
         )
         
         # Create users table

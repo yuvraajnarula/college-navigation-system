@@ -27,17 +27,17 @@ app.add_middleware(
 # ---------------- STARTUP ----------------
 @app.on_event("startup")
 async def startup():
-    print("🔧 Initializing Redis...")
+    print("Initializing Redis...")
     await redis_manager.init_redis()
     rate_limiter.redis = redis_manager.redis_client
     get_db()
-    print("✅ Backend ready.")
+    print("Backend ready.")
 
 
 @app.on_event("shutdown")
 async def shutdown():
     await redis_manager.close_redis()
-    print("🛑 Redis closed.")
+    print("Redis closed.")
 
 
 # ---------------- ROUTES ----------------
