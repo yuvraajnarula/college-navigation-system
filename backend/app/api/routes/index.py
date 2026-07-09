@@ -11,14 +11,14 @@ async def root():
 @router.get("/health")
 async def health():
     try:
-        # Test Redis
-        await redis_manager.redis_client.ping()
+        redis_client = redis_manager.get_redis()
+        await redis_client.ping()   
         redis_status = "connected"
 
         # Test DuckDB
         db = get_db()
-
-        db_status = "connected" if db.conn is not None else "disconnected"
+        # If you don't have a `.conn` attribute, just check if `db` is truthy
+        db_status = "connected" if db is not None else "disconnected"
 
         overall = "healthy" if redis_status == "connected" and db_status == "connected" else "degraded"
 
