@@ -10,6 +10,7 @@ from app.api.routes.dashboard import router as dashboard_router
 import os
 from dotenv import load_dotenv
 load_dotenv()
+
 app = FastAPI(
     title="College Navigation System",
     version="1.0.0",
@@ -27,16 +28,13 @@ app.add_middleware(
 # ---------------- STARTUP ----------------
 @app.on_event("startup")
 async def startup():
-    print("Initializing Redis...")
-    redis_manager.init_redis()          # sync, no await
-    rate_limiter.redis = redis_manager.redis_client
-    get_db()                            # lazy init (safe)
+    # No blocking calls here — Redis and DB connect lazily on first use.
     print("Backend ready.")
 
 
 @app.on_event("shutdown")
 async def shutdown():
-    redis_manager.close_redis()         # sync
+    await redis_manager.close_redis()
     print("Redis closed.")
 
 
