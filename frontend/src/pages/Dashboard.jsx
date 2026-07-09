@@ -74,7 +74,7 @@ function DashboardContent() {
   const userMarkerRef = useRef(null);
 
   const [currentLocation, setCurrentLocation] = useState(null);
-
+  console.log("Current Location:", currentLocation);
   const MAPBOX_TOKEN = process.env.REACT_APP_MAPBOX_TOKEN;
 
   const loadEvents = async () => {
@@ -98,14 +98,14 @@ function DashboardContent() {
     .toUpperCase();
 
   useEffect(() => {
-    if (!loading && !user) {
-      navigate("/login", {
-        state: {
-          from: location,
-        },
-      });
-    }
-  }, [loading, user, navigate]);
+  if (!loading && !user) {
+    navigate("/login", {
+      state: {
+        from: location,
+      },
+    });
+  }
+}, [loading, user, navigate, location]);
 
   useEffect(() => {
     if (!mapContainerRef.current) return;

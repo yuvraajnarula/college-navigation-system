@@ -7,36 +7,31 @@ import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 // import "./theme.css";
 
-function calculateDistance(lat1, lon1, lat2, lon2) {
-  const R = 6371000;
-
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-
-  const dLon = ((lon2 - lon1) * Math.PI) / 180;
-
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
-
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-
-  return R * c;
-}
+// ──────────────────────────────────────────────────────────────
+// Unused – kept for potential future use
+// function calculateDistance(lat1, lon1, lat2, lon2) {
+//   const R = 6371000;
+//   const dLat = ((lat2 - lat1) * Math.PI) / 180;
+//   const dLon = ((lon2 - lon1) * Math.PI) / 180;
+//   const a =
+//     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+//     Math.cos((lat1 * Math.PI) / 180) *
+//       Math.cos((lat2 * Math.PI) / 180) *
+//       Math.sin(dLon / 2) *
+//       Math.sin(dLon / 2);
+//   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+//   return R * c;
+// }
+// ──────────────────────────────────────────────────────────────
 
 function calculateBearing(lat1, lon1, lat2, lon2) {
   const dLon = ((lon2 - lon1) * Math.PI) / 180;
-
   const y = Math.sin(dLon) * Math.cos((lat2 * Math.PI) / 180);
-
   const x =
     Math.cos((lat1 * Math.PI) / 180) * Math.sin((lat2 * Math.PI) / 180) -
     Math.sin((lat1 * Math.PI) / 180) *
       Math.cos((lat2 * Math.PI) / 180) *
       Math.cos(dLon);
-
   return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
 }
 
@@ -52,42 +47,29 @@ function NavigationPage() {
   const [error, setError] = useState(null);
   const [routeLoading, setRouteLoading] = useState(false);
   const [liveLocation, setLiveLocation] = useState(null);
-  const [rawLocation, setRawLocation] = useState(null);
+  // const [rawLocation, setRawLocation] = useState(null); // unused – kept for future
   const [navigationStarted, setNavigationStarted] = useState(false);
   const [showArrivalModal, setShowArrivalModal] = useState(false);
   const userMarkerRef = useRef(null);
   const startMarkerRef = useRef(null);
   const endMarkerRef = useRef(null);
-  const rawMarkerRef = useRef(null);
+  // const rawMarkerRef = useRef(null); // unused – kept for future
   const lastCameraUpdateRef = useRef(0);
   const initialFitDoneRef = useRef(false);
   const latestPathRef = useRef(null);
 
   const queryParams = new URLSearchParams(location.search);
-
   const qrSource = queryParams.get("source");
   const quickDestination = queryParams.get("destination");
 
   const [from, setFrom] = useState(qrSource || state?.from || null);
-
   const to = quickDestination || state?.to;
 
   const MAPBOX_TOKEN = process.env.REACT_APP_MAPBOX_TOKEN;
   const mapContainer = useRef(null);
   const mapRef = useRef(null);
 
-  const routeGeoJSON = pathResult?.coordinates
-    ? {
-        type: "Feature",
-        geometry: {
-          type: "LineString",
-          coordinates: pathResult.coordinates.map((c) => [
-            Number(c.longitude),
-            Number(c.latitude),
-          ]),
-        },
-      }
-    : null;
+  // ── routeGeoJSON is now built inside the useEffect that draws the route ──
 
   const instructions =
     pathResult?.coordinates?.length >= 3
@@ -101,39 +83,27 @@ function NavigationPage() {
               const prev = pathResult.coordinates[i];
               const curr = pathResult.coordinates[i + 1];
               const next = pathResult.coordinates[i + 2];
-
               const nodeName = curr.id || "";
-
               const b1 = calculateBearing(
                 prev.latitude,
                 prev.longitude,
                 curr.latitude,
                 curr.longitude,
               );
-
               const b2 = calculateBearing(
                 curr.latitude,
                 curr.longitude,
                 next.latitude,
                 next.longitude,
               );
-
               let diff = b2 - b1;
-
               if (diff > 180) diff -= 360;
               if (diff < -180) diff += 360;
-
               const absAngle = Math.abs(diff);
-
               const isMeaningfulLocation =
                 !nodeName.startsWith("Waypoint") &&
                 !/^\d+\.\d+,\d+\.\d+$/.test(nodeName);
-
-              // Ignore tiny GPS/path jitters
-              if (absAngle < 35) {
-                return null;
-              }
-
+              if (absAngle < 35) return null;
               if (absAngle < 70) {
                 return isMeaningfulLocation
                   ? diff > 0
@@ -143,7 +113,6 @@ function NavigationPage() {
                     ? "Slight right"
                     : "Slight left";
               }
-
               if (absAngle < 135) {
                 return isMeaningfulLocation
                   ? diff > 0
@@ -153,7 +122,6 @@ function NavigationPage() {
                     ? "Turn right"
                     : "Turn left";
               }
-
               return isMeaningfulLocation
                 ? diff > 0
                   ? `Sharp right near ${nodeName}`
@@ -173,7 +141,6 @@ function NavigationPage() {
 
   useEffect(() => {
     if (!quickDestination || from) return;
-
     navigator.geolocation.getCurrentPosition(
       async (position) => {
         try {
@@ -183,7 +150,6 @@ function NavigationPage() {
             destination: quickDestination,
             route_coordinates: [],
           });
-
           setFrom(data.nearest_node);
         } catch (err) {
           console.error("Failed to determine nearest node", err);
@@ -192,9 +158,7 @@ function NavigationPage() {
       (err) => {
         console.error("GPS error", err);
       },
-      {
-        enableHighAccuracy: true,
-      },
+      { enableHighAccuracy: true },
     );
   }, [quickDestination, from]);
 
@@ -205,12 +169,10 @@ function NavigationPage() {
         setRouteLoading(true);
         setError(null);
         const data = await findPath(from, to, role || "visitor");
-
         if (!data.success) {
           setError(data.error || data.message || "Unable to generate route.");
           return;
         }
-
         setPathResult(data);
         setOriginalPathResult(data);
       } catch (err) {
@@ -227,10 +189,8 @@ function NavigationPage() {
       setNavigationStarted(true);
       return;
     }
-
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
-        console.log("WATCH FIRED");
         try {
           const liveData = await liveLocationUpdate({
             latitude: pos.coords.latitude,
@@ -238,18 +198,15 @@ function NavigationPage() {
             destination: to,
             route_coordinates: [],
           });
-
           const route = await findPath(
             liveData.nearest_node,
             to,
             role || "visitor",
           );
-
           if (!route.success) {
             setError(route.error || route.message);
             return;
           }
-
           setPathResult(route);
           setNavigationStarted(true);
         } catch (err) {
@@ -262,6 +219,7 @@ function NavigationPage() {
     );
   };
 
+  // ─── Watch position for live navigation ──────────────────────────
   useEffect(() => {
     if (
       !navigationStarted ||
@@ -269,21 +227,20 @@ function NavigationPage() {
       !pathResult?.coordinates
     )
       return;
+
     const watchId = navigator.geolocation.watchPosition(
       async (pos) => {
         try {
-          setRawLocation({
-            latitude: pos.coords.latitude,
-            longitude: pos.coords.longitude,
-          });
-          console.log("CALLING LIVE LOCATION API");
+          // setRawLocation({ // commented out – kept for future
+          //   latitude: pos.coords.latitude,
+          //   longitude: pos.coords.longitude,
+          // });
           const data = await liveLocationUpdate({
             latitude: pos.coords.latitude,
             longitude: pos.coords.longitude,
             destination: to,
             route_coordinates: latestPathRef.current?.coordinates || [],
           });
-          console.log("LIVE DATA", data);
           setLiveLocation(data);
 
           if (
@@ -310,9 +267,11 @@ function NavigationPage() {
       () => {},
       { enableHighAccuracy: true, maximumAge: 3000, timeout: 5000 },
     );
-    return () => navigator.geolocation.clearWatch(watchId);
-  }, [navigationStarted, to]);
 
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [navigationStarted, to, pathResult]); // added pathResult to deps
+
+  // ─── Map initialisation ────────────────────────────────────────────
   useEffect(() => {
     if (!mapContainer.current) return;
     mapboxgl.accessToken = MAPBOX_TOKEN;
@@ -333,9 +292,24 @@ function NavigationPage() {
     return () => map.remove();
   }, [MAPBOX_TOKEN, theme]);
 
+  // ─── Draw route on map ─────────────────────────────────────────────
   useEffect(() => {
-    if (!mapRef.current || !routeGeoJSON) return;
+    if (!mapRef.current || !pathResult?.coordinates) return;
+
+    // Build routeGeoJSON here to avoid dependency on a variable defined outside
+    const routeGeoJSON = {
+      type: "Feature",
+      geometry: {
+        type: "LineString",
+        coordinates: pathResult.coordinates.map((c) => [
+          Number(c.longitude),
+          Number(c.latitude),
+        ]),
+      },
+    };
+
     const map = mapRef.current;
+
     const drawRoute = () => {
       if (map.getSource("route")) {
         map.getSource("route").setData(routeGeoJSON);
@@ -344,7 +318,6 @@ function NavigationPage() {
           type: "geojson",
           data: routeGeoJSON,
         });
-
         map.addLayer({
           id: "route-line",
           type: "line",
@@ -366,58 +339,48 @@ function NavigationPage() {
         routeGeoJSON.geometry.coordinates[
           routeGeoJSON.geometry.coordinates.length - 1
         ];
+
       if (startMarkerRef.current) startMarkerRef.current.remove();
       if (endMarkerRef.current) endMarkerRef.current.remove();
 
-      startMarkerRef.current = new mapboxgl.Marker({
-        color: "#1A56DB",
-      })
+      startMarkerRef.current = new mapboxgl.Marker({ color: "#1A56DB" })
         .setLngLat(startCoord)
         .addTo(map);
 
-      endMarkerRef.current = new mapboxgl.Marker({
-        color: "#E24B4A",
-      })
+      endMarkerRef.current = new mapboxgl.Marker({ color: "#E24B4A" })
         .setLngLat(endCoord)
         .addTo(map);
 
       if (!initialFitDoneRef.current) {
         const bounds = new mapboxgl.LngLatBounds();
-
         routeGeoJSON.geometry.coordinates.forEach((c) => bounds.extend(c));
-
         map.fitBounds(bounds, {
-          padding: {
-            top: 80,
-            bottom: 80,
-            left: 40,
-            right: 40,
-          },
+          padding: { top: 80, bottom: 80, left: 40, right: 40 },
           duration: 1800,
         });
-
         initialFitDoneRef.current = true;
       }
 
-      //if (rawLocation) {
-      //if (rawMarkerRef.current) rawMarkerRef.current.remove();
-      //rawMarkerRef.current = new mapboxgl.Marker({ color: "#8896A7" })
-      //.setLngLat([rawLocation.longitude, rawLocation.latitude])
-      //.addTo(map);
-      //}
+      // ── raw location marker (commented out) ──
+      // if (rawLocation) {
+      //   if (rawMarkerRef.current) rawMarkerRef.current.remove();
+      //   rawMarkerRef.current = new mapboxgl.Marker({ color: "#8896A7" })
+      //     .setLngLat([rawLocation.longitude, rawLocation.latitude])
+      //     .addTo(map);
+      // }
     };
+
     if (!map.isStyleLoaded()) {
       map.once("load", drawRoute);
     } else {
       drawRoute();
     }
-  }, [routeGeoJSON]);
+  }, [pathResult]); // only depends on pathResult
 
+  // ─── Update user marker with live location ────────────────────────
   useEffect(() => {
     if (!mapRef.current || !liveLocation) return;
-
     const map = mapRef.current;
-
     const lngLat = [
       liveLocation.snapped_longitude,
       liveLocation.snapped_latitude,
@@ -425,7 +388,6 @@ function NavigationPage() {
 
     if (!userMarkerRef.current) {
       const liveDot = document.createElement("div");
-
       liveDot.style.width = "18px";
       liveDot.style.height = "18px";
       liveDot.style.borderRadius = "50%";
@@ -433,10 +395,7 @@ function NavigationPage() {
       liveDot.style.border = "3px solid white";
       liveDot.style.boxShadow = "0 0 0 4px rgba(37, 99, 235, 0.25)";
       liveDot.style.transition = "all 0.3s ease";
-
-      userMarkerRef.current = new mapboxgl.Marker({
-        element: liveDot,
-      })
+      userMarkerRef.current = new mapboxgl.Marker({ element: liveDot })
         .setLngLat(lngLat)
         .addTo(map);
     } else {
@@ -444,17 +403,13 @@ function NavigationPage() {
     }
 
     const now = Date.now();
-
     if (now - lastCameraUpdateRef.current > 4000) {
-      map.easeTo({
-        center: lngLat,
-        duration: 1200,
-      });
-
+      map.easeTo({ center: lngLat, duration: 1200 });
       lastCameraUpdateRef.current = now;
     }
   }, [liveLocation]);
 
+  // ─── Render ──────────────────────────────────────────────────────────
   return (
     <div className="cu-page" style={{ padding: "1.5rem 1.5rem 3rem" }}>
       {/* Header */}
@@ -671,19 +626,13 @@ function NavigationPage() {
           <button
             onClick={() => {
               setNavigationStarted(false);
-
-              if (originalPathResult) {
-                setPathResult(originalPathResult);
-              }
-
+              if (originalPathResult) setPathResult(originalPathResult);
               setLiveLocation(null);
-              setRawLocation(null);
-
+              // setRawLocation(null); // commented out
               if (userMarkerRef.current) {
                 userMarkerRef.current.remove();
                 userMarkerRef.current = null;
               }
-
               initialFitDoneRef.current = false;
             }}
             disabled={!navigationStarted}

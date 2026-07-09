@@ -1904,9 +1904,9 @@ const AnalyticsPage = ({ t }) => {
           {popularDestinations.map((d, i) => {
             const max = Math.max(...popularDestinations.map((d) => d.count), 1);
 
-            const navMax = Math.max(...navigationTrend.map((x) => x.count), 1);
+            // const navMax = Math.max(...navigationTrend.map((x) => x.count), 1);
 
-            const qrMax = Math.max(...qrTrend.map((x) => x.count), 1);
+            // const qrMax = Math.max(...qrTrend.map((x) => x.count), 1);
 
             return (
               <HBar
@@ -1972,11 +1972,11 @@ const EventsPage = ({
   onViewRequest,
 }) => {
   const [events, setEvents] = useState([]);
-  const [loadingEvents, setLoadingEvents] = useState(true);
+  // const [loadingEvents, setLoadingEvents] = useState(true);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [page, setPage] = useState(1);
-  const [eventRefreshKey, setEventRefreshKey] = useState(0);
+  // const [eventRefreshKey, setEventRefreshKey] = useState(0);
 
   const loadEvents = async () => {
     try {
