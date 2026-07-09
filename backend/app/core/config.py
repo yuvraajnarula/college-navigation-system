@@ -1,14 +1,13 @@
 from pydantic_settings import BaseSettings
 from typing import Optional
-
+import os 
+from dotenv import load_dotenv
+load_dotenv()  
 class Settings(BaseSettings):
-    # Redis
-    REDIS_URL: str = "redis://localhost:6379"
-    REDIS_PASSWORD: Optional[str] = None
     REDIS_DB: int = 0
     
     # Session
-    SESSION_SECRET_KEY: str = "your-session-secret-key-change-in-production"
+    SESSION_SECRET_KEY: str = f"{os.getenv('SESSION_SECRET_KEY')}"
     SESSION_EXPIRE_SECONDS: int = 3600  # 1 hour
 
     # Rate Limiting
