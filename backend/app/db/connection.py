@@ -21,7 +21,7 @@ class DatabaseService:
         in Vercel's project settings — never hardcode the token.
         """
         if db_path is None:
-            db_path = os.getenv("MOTHERDUCK_CONNECTION_STRING")
+            db_path = f"{os.getenv('db')}?motherduck_token={os.getenv('motherduck_token')}"
             if not db_path:
                 raise RuntimeError(
                     "MOTHERDUCK_CONNECTION_STRING is not set. "
