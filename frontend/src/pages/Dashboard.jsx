@@ -6,7 +6,6 @@ import SearchModal from "../components/SearchModal";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import mapboxgl from "mapbox-gl";
-mapboxgl.workerCount = 0;
 
 const QUICK_LINKS = [
   {
@@ -108,14 +107,20 @@ function DashboardContent() {
     }
 
     // 1. Create map with a fallback style that is always available
-    const map = new mapboxgl.Map({
-      container: mapContainerRef.current,
-      style: "mapbox://styles/mapbox/streets-v12", // fallback
-      center: [77.438, 12.8625],
-      zoom: 16,
-      attributionControl: false,
-    });
+    console.log("Before map creation");
+    let map;
+    try {
+        map = new mapboxgl.Map({
+        container: mapContainerRef.current,
+        style: "mapbox://styles/mapbox/streets-v12",
+        center: [77.438, 12.8625],
+        zoom: 16,
+      });
 
+      console.log("Map object created", map);
+    } catch (e) {
+      console.error("Map constructor crashed:", e);
+    }
     mapRef.current = map;
     setMapLoading(true);
 

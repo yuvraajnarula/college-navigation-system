@@ -264,14 +264,22 @@ function NavigationPage() {
       setMapError("Mapbox token is missing. Please check your environment variables.");
       return;
     }
-
+    let map;
     // Use a fallback style that is always available
-    const map = new mapboxgl.Map({
-      container: mapContainer.current,
-      style: "mapbox://styles/mapbox/streets-v12",
-      center: [77.438, 12.8625],
-      zoom: 16,
-    });
+    console.log("Before map creation");
+
+    try {
+      map = new mapboxgl.Map({
+        container: mapContainer.current,
+        style: "mapbox://styles/mapbox/streets-v12",
+        center: [77.438, 12.8625],
+        zoom: 16,
+      });
+
+      console.log("Map object created", map);
+    } catch (e) {
+      console.error("Map constructor crashed:", e);
+    }
 
     map.addControl(
       new mapboxgl.NavigationControl({ showCompass: false }),
