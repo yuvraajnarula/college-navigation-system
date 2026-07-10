@@ -5,7 +5,7 @@ const API_BASE =
 
 const api = axios.create({
   baseURL: API_BASE,
-  withCredentials: true,  // 👈 This allows the browser to send HttpOnly cookies automatically
+  withCredentials: true, 
   headers: { "Content-Type": "application/json" },
 });
 
@@ -88,15 +88,19 @@ api.interceptors.response.use(
           console.log("Token expired, attempting refresh...");
           const refreshToken = tokenManager.getRefreshToken();
 
-          // 👇 SMART REFRESH LOGIC 👇
-          // If we have a token in localStorage, send it in the body.
-          // If not, send an empty body and rely on the HttpOnly cookie.
-          const payload = refreshToken ? { refresh_token: refreshToken } : {};
-
-          const response = await api.post("/session/refresh", payload);
+          // 👇 FIX: Send refresh token in Authorization header 👇
+          // Most backends (like FastAPI OAuth2) expect the refresh token 
+          // in the header, NOT in the JSON body.
+          const config = {};
+          if (refreshToken) {
+            config.headers = { Authorization: `Bearer ${refreshToken}` };
+          }
+          
+          // We send an empty body {} because the token is in the header
+          const response = await api.post("/session/refresh", {}, config);
 
           const newAccessToken = response.data?.access_token;
-          const newRefreshToken = response.data?.refresh_token;
+          const newRefreshToken = response.data?.refresh_token || response.data?.refreshToken;
 
           if (newAccessToken) {
             tokenManager.setToken(newAccessToken);
@@ -155,8 +159,10 @@ function login(payload) {
       const data = r.data;
       if (data?.access_token) {
         tokenManager.setToken(data.access_token);
-        if (data.refresh_token) {
-          tokenManager.setRefreshToken(data.refresh_token);
+        // 👇 Handle both snake_case and camelCase from backend
+        const rt = data.refresh_token || data.refreshToken;
+        if (rt) {
+          tokenManager.setRefreshToken(rt);
         }
         console.log("Auth tokens stored");
       }
@@ -175,8 +181,9 @@ function register(payload) {
       const data = r.data;
       if (data?.access_token) {
         tokenManager.setToken(data.access_token);
-        if (data.refresh_token) {
-          tokenManager.setRefreshToken(data.refresh_token);
+        const rt = data.refresh_token || data.refreshToken;
+        if (rt) {
+          tokenManager.setRefreshToken(rt);
         }
         console.log("Auth tokens stored after registration");
       }
