@@ -51,7 +51,7 @@ function DashboardContent() {
   useEffect(() => {
     if (!qrId) return;
 
-    fetch(`http://localhost:8000/api/v1/qr/${qrId}/scan`, {
+    fetch(`${process.env.REACT_APP_API_URL}/qr/${qrId}/scan`, {
       method: "POST",
     }).catch(console.error);
   }, [qrId]);

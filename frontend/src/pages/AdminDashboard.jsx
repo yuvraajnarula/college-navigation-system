@@ -1482,7 +1482,7 @@ const OverviewPage = ({ t, loading }) => {
 
   const loadStats = async () => {
     try {
-      const res = await fetch("http://localhost:8000/api/v1/dashboard/stats");
+      const res = await fetch(`${process.env.REACT_APP_API_URL}/dashboard/stats`);
 
       const data = await res.json();
 
@@ -1495,7 +1495,7 @@ const OverviewPage = ({ t, loading }) => {
   const loadPopularDestinations = async () => {
     try {
       const res = await fetch(
-        "http://localhost:8000/api/v1/dashboard/popular-destinations",
+        `${process.env.REACT_APP_API_URL}/dashboard/popular-destinations`,
       );
 
       const data = await res.json();
@@ -1509,7 +1509,7 @@ const OverviewPage = ({ t, loading }) => {
   const loadNavigationTrend = async () => {
     try {
       const res = await fetch(
-        "http://localhost:8000/api/v1/dashboard/navigation-trend",
+        `${process.env.REACT_APP_API_URL}/dashboard/navigation-trend`,
       );
 
       const data = await res.json();
@@ -1980,7 +1980,7 @@ const EventsPage = ({
 
   const loadEvents = async () => {
     try {
-      const res = await fetch("http://localhost:8000/api/v1/events");
+      const res = await fetch(`${REACT_APP_API_URL}/events`);
 
       const data = await res.json();
 
@@ -2430,8 +2430,8 @@ const CreateEventModal = ({
         return;
       }
       const url = eventToEdit
-        ? `http://localhost:8000/api/v1/events/${eventToEdit.id}`
-        : "http://localhost:8000/api/v1/events";
+        ? `${process.env.REACT_APP_API_URL}/events/${eventToEdit.id}`
+        : `${process.env.REACT_APP_API_URL}/events`;
 
       const method = eventToEdit ? "PUT" : "POST";
 
@@ -2705,7 +2705,7 @@ const QRPage = ({ t, addToast, locations }) => {
 
   const loadQRCodes = async () => {
     try {
-      const res = await fetch("http://localhost:8000/api/v1/qr");
+      const res = await fetch(`${process.env.REACT_APP_API_URL}/qr`);
       const data = await res.json();
 
       const formatted = data.map((qr) => ({
@@ -2821,7 +2821,7 @@ const QRPage = ({ t, addToast, locations }) => {
                 onClick={async () => {
                   try {
                     const response = await fetch(
-                      `http://localhost:8000/api/v1/qr/${encodeURIComponent(qr.location)}`,
+                      `${process.env.REACT_APP_API_URL}/qr/${encodeURIComponent(qr.location)}`,
                     );
 
                     if (!response.ok) {
@@ -2859,7 +2859,7 @@ const QRPage = ({ t, addToast, locations }) => {
                 onClick={async () => {
                   try {
                     const response = await fetch(
-                      `http://localhost:8000/api/v1/qr/${qr.id}/regenerate`,
+                      `${process.env.REACT_APP_API_URL}/qr/${qr.id}/regenerate`,
                       {
                         method: "PUT",
                       },
@@ -2886,7 +2886,7 @@ const QRPage = ({ t, addToast, locations }) => {
                   onClick={async () => {
                     try {
                       const response = await fetch(
-                        `http://localhost:8000/api/v1/qr/${qr.id}`,
+                        `${process.env.REACT_APP_API_URL}/qr/${qr.id}`,
                         {
                           method: "DELETE",
                         },
@@ -2980,7 +2980,7 @@ const QRPage = ({ t, addToast, locations }) => {
               onClick={async () => {
                 try {
                   const response = await fetch(
-                    "http://localhost:8000/api/v1/qr",
+                    `${process.env.REACT_APP_API_URL}/qr`,
                     {
                       method: "POST",
                       headers: {
@@ -3299,7 +3299,7 @@ const ActivityPage = ({ t }) => {
 
   const loadActivities = async () => {
     try {
-      const res = await fetch("http://localhost:8000/api/v1/activity");
+      const res = await fetch(`${process.env.REACT_APP_API_URL}/activity`);
 
       const data = await res.json();
 
@@ -3673,7 +3673,7 @@ export default function AdminDashboard() {
   const loadLocations = async () => {
     try {
       const res = await fetch(
-        "http://localhost:8000/api/v1/locations/routing-points",
+        `${proces.env.REACT_APP_API_URL}/locations/routing-points`,
         {
           credentials: "include",
         },
@@ -4250,7 +4250,7 @@ export default function AdminDashboard() {
         onConfirm={async () => {
           try {
             const res = await fetch(
-              `http://localhost:8000/api/v1/events/${deleteEvent.id}`,
+              `${process.env.REACT_APP_API_URL}/${deleteEvent.id}`,
               {
                 method: "DELETE",
               },
