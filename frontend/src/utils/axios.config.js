@@ -1,5 +1,5 @@
 import axios from 'axios';
-const API_BASE = "/api/v1";
+const API_BASE = "";
 
 
 const api = axios.create({
