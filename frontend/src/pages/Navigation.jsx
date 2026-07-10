@@ -5,7 +5,6 @@ import { findPath, liveLocationUpdate } from "../api";
 import MobileWrapper from "../components/MobileWrapper";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
-// import "./theme.css";
 
 // ──────────────────────────────────────────────────────────────
 // Unused – kept for potential future use
@@ -47,13 +46,13 @@ function NavigationPage() {
   const [error, setError] = useState(null);
   const [routeLoading, setRouteLoading] = useState(false);
   const [liveLocation, setLiveLocation] = useState(null);
-  // const [rawLocation, setRawLocation] = useState(null); // unused – kept for future
   const [navigationStarted, setNavigationStarted] = useState(false);
   const [showArrivalModal, setShowArrivalModal] = useState(false);
+  const [mapError, setMapError] = useState(null);
+
   const userMarkerRef = useRef(null);
   const startMarkerRef = useRef(null);
   const endMarkerRef = useRef(null);
-  // const rawMarkerRef = useRef(null); // unused – kept for future
   const lastCameraUpdateRef = useRef(0);
   const initialFitDoneRef = useRef(false);
   const latestPathRef = useRef(null);
@@ -68,8 +67,6 @@ function NavigationPage() {
   const MAPBOX_TOKEN = process.env.REACT_APP_MAPBOX_TOKEN;
   const mapContainer = useRef(null);
   const mapRef = useRef(null);
-
-  // ── routeGeoJSON is now built inside the useEffect that draws the route ──
 
   const instructions =
     pathResult?.coordinates?.length >= 3
@@ -88,13 +85,13 @@ function NavigationPage() {
                 prev.latitude,
                 prev.longitude,
                 curr.latitude,
-                curr.longitude,
+                curr.longitude
               );
               const b2 = calculateBearing(
                 curr.latitude,
                 curr.longitude,
                 next.latitude,
-                next.longitude,
+                next.longitude
               );
               let diff = b2 - b1;
               if (diff > 180) diff -= 360;
@@ -110,8 +107,8 @@ function NavigationPage() {
                     ? `Slight right near ${nodeName}`
                     : `Slight left near ${nodeName}`
                   : diff > 0
-                    ? "Slight right"
-                    : "Slight left";
+                  ? "Slight right"
+                  : "Slight left";
               }
               if (absAngle < 135) {
                 return isMeaningfulLocation
@@ -119,16 +116,16 @@ function NavigationPage() {
                     ? `Turn right near ${nodeName}`
                     : `Turn left near ${nodeName}`
                   : diff > 0
-                    ? "Turn right"
-                    : "Turn left";
+                  ? "Turn right"
+                  : "Turn left";
               }
               return isMeaningfulLocation
                 ? diff > 0
                   ? `Sharp right near ${nodeName}`
                   : `Sharp left near ${nodeName}`
                 : diff > 0
-                  ? "Sharp right"
-                  : "Sharp left";
+                ? "Sharp right"
+                : "Sharp left";
             })
             .filter(Boolean),
           `Arrive at ${pathResult.path[pathResult.path.length - 1]}`,
@@ -158,7 +155,7 @@ function NavigationPage() {
       (err) => {
         console.error("GPS error", err);
       },
-      { enableHighAccuracy: true },
+      { enableHighAccuracy: true }
     );
   }, [quickDestination, from]);
 
@@ -201,7 +198,7 @@ function NavigationPage() {
           const route = await findPath(
             liveData.nearest_node,
             to,
-            role || "visitor",
+            role || "visitor"
           );
           if (!route.success) {
             setError(route.error || route.message);
@@ -215,7 +212,7 @@ function NavigationPage() {
         }
       },
       () => setNavigationStarted(true),
-      { enableHighAccuracy: true },
+      { enableHighAccuracy: true }
     );
   };
 
@@ -231,10 +228,6 @@ function NavigationPage() {
     const watchId = navigator.geolocation.watchPosition(
       async (pos) => {
         try {
-          // setRawLocation({ // commented out – kept for future
-          //   latitude: pos.coords.latitude,
-          //   longitude: pos.coords.longitude,
-          // });
           const data = await liveLocationUpdate({
             latitude: pos.coords.latitude,
             longitude: pos.coords.longitude,
@@ -265,38 +258,100 @@ function NavigationPage() {
         }
       },
       () => {},
-      { enableHighAccuracy: true, maximumAge: 3000, timeout: 5000 },
+      { enableHighAccuracy: true, maximumAge: 3000, timeout: 5000 }
     );
 
     return () => navigator.geolocation.clearWatch(watchId);
-  }, [navigationStarted, to, pathResult]); // added pathResult to deps
+  }, [navigationStarted, to, pathResult]);
 
   // ─── Map initialisation ────────────────────────────────────────────
   useEffect(() => {
     if (!mapContainer.current) return;
+
+    if (!MAPBOX_TOKEN) {
+      setMapError("Mapbox token is missing. Please check your environment variables.");
+      return;
+    }
+
     mapboxgl.accessToken = MAPBOX_TOKEN;
-    const map = new mapboxgl.Map({
-      container: mapContainer.current,
-      style:
-        theme === "dark"
-          ? "mapbox://styles/mapbox/dark-v11"
-          : "mapbox://styles/mapbox/light-v11",
-      center: [77.438, 12.8625],
-      zoom: 16,
-    });
-    map.addControl(
-      new mapboxgl.NavigationControl({ showCompass: false }),
-      "bottom-right",
-    );
-    mapRef.current = map;
-    return () => map.remove();
-  }, [MAPBOX_TOKEN, theme]);
+
+    try {
+      const map = new mapboxgl.Map({
+        container: mapContainer.current,
+        style:
+          theme === "dark"
+            ? "mapbox://styles/mapbox/dark-v11"
+            : "mapbox://styles/mapbox/light-v11",
+        center: [77.438, 12.8625],
+        zoom: 16,
+      });
+
+      map.addControl(
+        new mapboxgl.NavigationControl({ showCompass: false }),
+        "bottom-right"
+      );
+
+      // Error listener
+      map.on("error", (e) => {
+        console.error("Mapbox error:", e);
+        if (e.error?.status === 401 || e.error?.status === 403) {
+          setMapError(
+            "Map style access denied. Please check your Mapbox token permissions (requires 'styles:read')."
+          );
+        } else {
+          setMapError("Failed to load map. Please try again later.");
+        }
+      });
+
+      map.on("load", () => {
+        console.log("Map style loaded.");
+        setMapError(null);
+      });
+
+      mapRef.current = map;
+    } catch (err) {
+      console.error("Map initialisation error:", err);
+      setMapError("Could not initialise the map. Please refresh.");
+    }
+
+    return () => {
+      if (mapRef.current) {
+        // Remove markers
+        if (userMarkerRef.current) {
+          userMarkerRef.current.remove();
+          userMarkerRef.current = null;
+        }
+        if (startMarkerRef.current) {
+          startMarkerRef.current.remove();
+          startMarkerRef.current = null;
+        }
+        if (endMarkerRef.current) {
+          endMarkerRef.current.remove();
+          endMarkerRef.current = null;
+        }
+        mapRef.current.remove();
+        mapRef.current = null;
+      }
+    };
+  }, [theme, MAPBOX_TOKEN]);
 
   // ─── Draw route on map ─────────────────────────────────────────────
   useEffect(() => {
     if (!mapRef.current || !pathResult?.coordinates) return;
 
-    // Build routeGeoJSON here to avoid dependency on a variable defined outside
+    // Validate coordinates
+    const validCoords = pathResult.coordinates.every(
+      (c) =>
+        typeof c.longitude === "number" &&
+        typeof c.latitude === "number" &&
+        !isNaN(c.longitude) &&
+        !isNaN(c.latitude)
+    );
+    if (!validCoords || pathResult.coordinates.length < 2) {
+      setError("Invalid route data received.");
+      return;
+    }
+
     const routeGeoJSON = {
       type: "Feature",
       geometry: {
@@ -311,6 +366,11 @@ function NavigationPage() {
     const map = mapRef.current;
 
     const drawRoute = () => {
+      if (!map.isStyleLoaded()) {
+        map.once("load", drawRoute);
+        return;
+      }
+
       if (map.getSource("route")) {
         map.getSource("route").setData(routeGeoJSON);
       } else {
@@ -360,22 +420,10 @@ function NavigationPage() {
         });
         initialFitDoneRef.current = true;
       }
-
-      // ── raw location marker (commented out) ──
-      // if (rawLocation) {
-      //   if (rawMarkerRef.current) rawMarkerRef.current.remove();
-      //   rawMarkerRef.current = new mapboxgl.Marker({ color: "#8896A7" })
-      //     .setLngLat([rawLocation.longitude, rawLocation.latitude])
-      //     .addTo(map);
-      // }
     };
 
-    if (!map.isStyleLoaded()) {
-      map.once("load", drawRoute);
-    } else {
-      drawRoute();
-    }
-  }, [pathResult]); // only depends on pathResult
+    drawRoute();
+  }, [pathResult]);
 
   // ─── Update user marker with live location ────────────────────────
   useEffect(() => {
@@ -580,6 +628,21 @@ function NavigationPage() {
           {error}
         </div>
       )}
+      {mapError && (
+        <div
+          style={{
+            padding: "0.875rem",
+            marginBottom: "1rem",
+            background: "#FCEBEB",
+            border: "1px solid #F09595",
+            borderRadius: "var(--r-md)",
+            fontSize: "0.875rem",
+            color: "#A32D2D",
+          }}
+        >
+          {mapError}
+        </div>
+      )}
 
       {/* Map */}
       <div
@@ -628,7 +691,6 @@ function NavigationPage() {
               setNavigationStarted(false);
               if (originalPathResult) setPathResult(originalPathResult);
               setLiveLocation(null);
-              // setRawLocation(null); // commented out
               if (userMarkerRef.current) {
                 userMarkerRef.current.remove();
                 userMarkerRef.current = null;
@@ -701,8 +763,8 @@ function NavigationPage() {
                       idx === 0
                         ? "var(--accent)"
                         : idx === instructions.length - 1
-                          ? "#E24B4A"
-                          : "var(--bg-subtle)",
+                        ? "#E24B4A"
+                        : "var(--bg-subtle)",
                     border: "1px solid var(--border)",
                     display: "flex",
                     alignItems: "center",
@@ -732,6 +794,8 @@ function NavigationPage() {
           </div>
         </div>
       )}
+
+      {/* Error Modal for route failure */}
       {error && (
         <div
           style={{
@@ -813,6 +877,8 @@ function NavigationPage() {
           </div>
         </div>
       )}
+
+      {/* Arrival Modal */}
       {showArrivalModal && (
         <div
           style={{

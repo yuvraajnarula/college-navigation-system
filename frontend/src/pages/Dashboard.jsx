@@ -8,8 +8,6 @@ import { useTheme } from "../context/ThemeContext";
 
 import mapboxgl from "mapbox-gl";
 
-// import "./theme.css";
-
 const QUICK_LINKS = [
   {
     label: "Library",
@@ -35,22 +33,19 @@ const QUICK_LINKS = [
 
 function DashboardContent() {
   const [openSearch, setOpenSearch] = useState(false);
-
   const [openQR, setOpenQR] = useState(false);
-
   const [events, setEvents] = useState([]);
+  const [mapError, setMapError] = useState(null);
 
   const navigate = useNavigate();
   const location = useLocation();
 
   const queryParams = new URLSearchParams(location.search);
   const qrSource = queryParams.get("source");
-
   const qrId = queryParams.get("qr_id");
 
   useEffect(() => {
     if (!qrId) return;
-
     fetch(`${process.env.REACT_APP_API_URL}/qr/${qrId}/scan`, {
       method: "POST",
     }).catch(console.error);
@@ -80,9 +75,7 @@ function DashboardContent() {
   const loadEvents = async () => {
     try {
       const response = await fetch(`${process.env.REACT_APP_API_URL}/events`);
-
       const data = await response.json();
-
       setEvents(data || []);
     } catch (err) {
       console.error("Failed to load events:", err);
@@ -98,50 +91,86 @@ function DashboardContent() {
     .toUpperCase();
 
   useEffect(() => {
-  if (!loading && !user) {
-    navigate("/login", {
-      state: {
-        from: location,
-      },
-    });
-  }
-}, [loading, user, navigate, location]);
+    if (!loading && !user) {
+      navigate("/login", {
+        state: { from: location },
+      });
+    }
+  }, [loading, user, navigate, location]);
 
+  // ─── Map initialisation ──────────────────────────────────────────
   useEffect(() => {
     if (!mapContainerRef.current) return;
 
+    // Validate token
+    if (!MAPBOX_TOKEN) {
+      setMapError("Mapbox token is missing. Please check your environment variables.");
+      return;
+    }
+
     mapboxgl.accessToken = MAPBOX_TOKEN;
 
-    const map = new mapboxgl.Map({
-      container: mapContainerRef.current,
-      style:
-        theme === "dark"
-          ? "mapbox://styles/mapbox/dark-v11"
-          : "mapbox://styles/mapbox/light-v11",
-      center: [77.438, 12.8625],
-      zoom: 16,
-      attributionControl: false,
-    });
+    try {
+      const map = new mapboxgl.Map({
+        container: mapContainerRef.current,
+        style:
+          theme === "dark"
+            ? "mapbox://styles/mapbox/dark-v11"
+            : "mapbox://styles/mapbox/light-v11",
+        center: [77.438, 12.8625],
+        zoom: 16,
+        attributionControl: false,
+      });
 
-    mapRef.current = map;
+      // Listen for style loading errors
+      map.on("error", (e) => {
+        console.error("Mapbox error:", e);
+        if (e.error?.status === 401 || e.error?.status === 403) {
+          setMapError(
+            "Map style access denied. Please check your Mapbox token permissions (requires 'styles:read')."
+          );
+        } else {
+          setMapError("Failed to load map. Please try again later.");
+        }
+      });
 
-    return () => map.remove();
+      map.on("load", () => {
+        console.log("Map style loaded successfully.");
+        setMapError(null);
+      });
+
+      mapRef.current = map;
+    } catch (err) {
+      console.error("Map initialisation error:", err);
+      setMapError("Could not initialise the map. Please refresh.");
+    }
+
+    return () => {
+      if (mapRef.current) {
+        // Clean up any markers
+        if (userMarkerRef.current) {
+          userMarkerRef.current.remove();
+          userMarkerRef.current = null;
+        }
+        mapRef.current.remove();
+        mapRef.current = null;
+      }
+    };
   }, [theme, MAPBOX_TOKEN]);
 
+  // ─── User location watch ─────────────────────────────────────────
   useEffect(() => {
     if (!navigator.geolocation) return;
 
     const watchId = navigator.geolocation.watchPosition(
       (pos) => {
         const lngLat = [pos.coords.longitude, pos.coords.latitude];
-
         setCurrentLocation(lngLat);
 
         if (!mapRef.current) return;
 
         if (!userMarkerRef.current) {
           const liveDot = document.createElement("div");
-
           liveDot.style.width = "18px";
           liveDot.style.height = "18px";
           liveDot.style.borderRadius = "50%";
@@ -164,9 +193,7 @@ function DashboardContent() {
         });
       },
       () => {},
-      {
-        enableHighAccuracy: true,
-      },
+      { enableHighAccuracy: true }
     );
 
     return () => navigator.geolocation.clearWatch(watchId);
@@ -195,7 +222,6 @@ function DashboardContent() {
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-          {/* Avatar */}
           <div
             style={{
               width: 40,
@@ -404,7 +430,7 @@ function DashboardContent() {
               key={label}
               onClick={() =>
                 navigate(
-                  `/navigation?destination=${encodeURIComponent(destination)}`,
+                  `/navigation?destination=${encodeURIComponent(destination)}`
                 )
               }
               style={{
@@ -445,7 +471,7 @@ function DashboardContent() {
         </div>
       </div>
 
-      {/* ── Map placeholder ── */}
+      {/* ── Map ── */}
       <div style={{ marginBottom: "1.75rem" }}>
         <div
           style={{
@@ -476,6 +502,14 @@ function DashboardContent() {
               fontFamily: "var(--font-body)",
               fontWeight: 500,
             }}
+            onClick={() => {
+              if (currentLocation && mapRef.current) {
+                mapRef.current.easeTo({
+                  center: currentLocation,
+                  duration: 1000,
+                });
+              }
+            }}
           >
             Refresh
           </button>
@@ -496,6 +530,21 @@ function DashboardContent() {
             }}
           />
         </div>
+        {mapError && (
+          <div
+            style={{
+              marginTop: "0.75rem",
+              padding: "0.75rem 1rem",
+              background: "#FCEBEB",
+              border: "1px solid #F09595",
+              borderRadius: "var(--r-md)",
+              fontSize: "0.875rem",
+              color: "#A32D2D",
+            }}
+          >
+            {mapError}
+          </div>
+        )}
       </div>
 
       {/* ── Events ── */}
@@ -523,7 +572,7 @@ function DashboardContent() {
                 className="cu-card"
                 onClick={() =>
                   navigate(
-                    `/navigation?destination=${encodeURIComponent(ev.location)}`,
+                    `/navigation?destination=${encodeURIComponent(ev.location)}`
                   )
                 }
                 style={{
@@ -557,7 +606,6 @@ function DashboardContent() {
                     borderRadius: "var(--r-full)",
                     background:
                       ev.status === "live" ? "#EAFAF1" : "var(--badge-bg)",
-
                     color:
                       ev.status === "live" ? "#1A7A43" : "var(--badge-text)",
                     flexShrink: 0,
@@ -567,8 +615,8 @@ function DashboardContent() {
                   {ev.status === "live"
                     ? "Live"
                     : ev.status === "upcoming"
-                      ? "Upcoming"
-                      : "Ended"}
+                    ? "Upcoming"
+                    : "Ended"}
                 </span>
               </div>
             ))}
