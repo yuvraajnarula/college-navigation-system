@@ -161,8 +161,8 @@ function DashboardContent() {
         mapRef.current = null;
       }
     };
-  }, []); // ⬅️ No theme dependency – we change style via `setStyle` on load
-
+  }, [theme]);
+  
   // ─── User location watch ─────────────────────────────────────────
   useEffect(() => {
     if (!navigator.geolocation) return;

@@ -318,7 +318,7 @@ function NavigationPage() {
         mapRef.current = null;
       }
     };
-  }, []); // ⬅️ No theme dependency – we change style after load
+  }, [theme]); // ⬅️ No theme dependency – we change style after load
 
   // ─── Draw route ──────────────────────────────────────────────
   useEffect(() => {
