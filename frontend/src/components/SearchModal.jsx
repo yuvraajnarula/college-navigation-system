@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 
-import api from "../"; 
+import api from "../api"; 
 import "./theme.css";
 
 export default function SearchModal({ isOpen, qrSource, onClose, onNavigate }) {
