@@ -17,19 +17,24 @@ class DatabaseService:
         db_path should be a MotherDuck connection string, e.g.:
             md:campus_navigation?motherduck_token=YOUR_TOKEN
 
-        Set this via the MOTHERDUCK_CONNECTION_STRING environment variable
-        in Vercel's project settings — never hardcode the token.
+        Built from the 'db' and 'motherduck_token' environment variables.
+        Set these in Vercel's project settings — never hardcode the token.
         """
         if db_path is None:
-            db_path = f"{os.getenv('db')}?motherduck_token={os.getenv('motherduck_token')}"
-            if not db_path:
+            db_name = os.getenv("db")
+            token = os.getenv("motherduck_token")
+            if not db_name or not token:
                 raise RuntimeError(
-                    "MOTHERDUCK_CONNECTION_STRING is not set. "
-                    "Set it in your environment (e.g. md:dbname?motherduck_token=...)."
+                    "Both 'db' and 'motherduck_token' environment variables "
+                    "must be set (e.g. db=campus_navigation, "
+                    "motherduck_token=<your token>)."
                 )
-        if 'foreign_keys' not in db_path:
-            sep = '&' if '?' in db_path else '?'
-            db_path = f"{db_path}{sep}foreign_keys=0"
+            db_path = f"md:{db_name}?motherduck_token={token}"
+
+        # NOTE: DuckDB has no "foreign_keys" configuration parameter — do not
+        # append one to the connection string or PRAGMA it. Doing so raises:
+        #   CatalogException: unrecognized configuration parameter "foreign_keys"
+        # DuckDB's FK constraint model has no SQLite-style enable/disable toggle.
 
         self.db_path = db_path
         self.conn = None
@@ -154,8 +159,6 @@ class DatabaseService:
                 SET coords = ?, updated_at = CURRENT_TIMESTAMP
                 WHERE uuid = ?
             """, (coords, user_uuid))
-
-
 
     def update_user_profile(self, user_uuid: str, update_data: Dict[str, Any]):
         allowed = ["username", "full_name", "campus_id", "coords"]
@@ -449,7 +452,12 @@ _db_service = None
 
 
 def get_db():
+    """Returns a DatabaseService instance, initialising it on first call.
 
+    NOTE: init_db() only opens the connection now. Schema creation and
+    default-user seeding live in migrate.py and are run once, manually,
+    never on a request path.
+    """
     global _db_service
     if _db_service is None:
         _db_service = DatabaseService()

@@ -1,4 +1,3 @@
-
 import os
 import uuid
 import duckdb
@@ -11,12 +10,14 @@ from app.core.security import get_password_hash
  
  
 def get_connection():
-    db_path = f"{os.getenv('db')}?motherduck_token={os.getenv('motherduck_token')}"
-    if not db_path:
+    db_name = os.getenv("db")
+    token = os.getenv("motherduck_token")
+    if not db_name or not token:
         raise RuntimeError(
-            "MOTHERDUCK_CONNECTION_STRING is not set. "
-            "Set it in your .env, e.g. md:campus_navigation?motherduck_token=..."
+            "Both 'db' and 'motherduck_token' environment variables must be "
+            "set in your .env, e.g. db=campus_navigation, motherduck_token=..."
         )
+    db_path = f"md:{db_name}?motherduck_token={token}"
     return duckdb.connect(db_path, read_only=False)
  
  
