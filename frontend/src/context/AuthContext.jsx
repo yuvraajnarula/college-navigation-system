@@ -1,5 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import api from '../utils/axios.config';
+
+import api from '../api'; 
+
 const AuthContext = createContext();
 
 export function useAuth() {
@@ -12,7 +14,8 @@ export function AuthProvider({ children }) {
 
   const login = async (credentials) => {
     try {
-      const response = await api.post('/api/v1/session/login', credentials);
+      // 👇 2. Removed '/api/v1' because api.js already includes it in the baseURL
+      const response = await api.post('/session/login', credentials);
       setUser(response.data.user);
       return response.data;
     } catch (error) {
@@ -22,7 +25,8 @@ export function AuthProvider({ children }) {
 
   const register = async (userData) => {
     try {
-      const response = await api.post('/api/v1/session/register', userData);
+      // 👇 Removed '/api/v1'
+      const response = await api.post('/session/register', userData);
       setUser(response.data.user);
       return response.data;
     } catch (error) {
@@ -32,7 +36,8 @@ export function AuthProvider({ children }) {
 
   const logout = async () => {
     try {
-      await api.post('/api/v1/session/logout');
+      // 👇 Removed '/api/v1'
+      await api.post('/session/logout');
     } catch (error) {
       console.error('Logout error:', error);
     } finally {
@@ -42,7 +47,8 @@ export function AuthProvider({ children }) {
 
   const checkAuth = async () => {
     try {
-      const response = await api.get('/api/v1/session/me');
+      // 👇 Removed '/api/v1'
+      const response = await api.get('/session/me');
       setUser(response.data);
     } catch (error) {
       setUser(null);
