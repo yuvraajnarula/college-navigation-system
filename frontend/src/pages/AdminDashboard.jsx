@@ -1981,6 +1981,7 @@ const EventsPage = ({
   const loadEvents = async () => {
     try {
       const res = await fetch(`${process.env.REACT_APP_API_URL}/events`);
+      console.log(res)
 
       const data = await res.json();
 
