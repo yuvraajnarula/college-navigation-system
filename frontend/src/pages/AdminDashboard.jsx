@@ -1980,7 +1980,7 @@ const EventsPage = ({
 
   const loadEvents = async () => {
     try {
-      const res = await fetch(`${REACT_APP_API_URL}/events`);
+      const res = await fetch(`${process.env.REACT_APP_API_URL}/events`);
 
       const data = await res.json();
 
@@ -3673,7 +3673,7 @@ export default function AdminDashboard() {
   const loadLocations = async () => {
     try {
       const res = await fetch(
-        `${proces.env.REACT_APP_API_URL}/locations/routing-points`,
+        `${process.env.REACT_APP_API_URL}/locations/routing-points`,
         {
           credentials: "include",
         },
