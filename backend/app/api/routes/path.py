@@ -182,7 +182,6 @@ def _parse_csv_file_uncached():
         "..",
         "..",
         "..",
-        "..",
         "Main_Map_csv.csv"
     )
 
