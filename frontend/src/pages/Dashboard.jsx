@@ -6,7 +6,9 @@ import SearchModal from "../components/SearchModal";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import mapboxgl from "mapbox-gl";
-
+import MapboxWorker from "mapbox-gl/dist/mapbox-gl-csp-worker";
+import 'mapbox-gl/dist/mapbox-gl.css';
+mapboxgl.workerClass = MapboxWorker;
 const QUICK_LINKS = [
   {
     label: "Library",
@@ -112,7 +114,7 @@ function DashboardContent() {
     try {
         map = new mapboxgl.Map({
         container: mapContainerRef.current,
-        style: "mapbox://styles/mapbox/streets-v12",
+        style: "mapbox://styles/mapbox/light-v11",
         center: [77.438, 12.8625],
         zoom: 16,
       });

@@ -5,8 +5,9 @@ import { findPath, liveLocationUpdate } from "../api";
 import MobileWrapper from "../components/MobileWrapper";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
-mapboxgl.workerCount = 0;
-
+import MapboxWorker from "mapbox-gl/dist/mapbox-gl-csp-worker";
+import 'mapbox-gl/dist/mapbox-gl.css';
+mapboxgl.workerClass = MapboxWorker;
 // ──────────────────────────────────────────────────────────────
 // Helper (unchanged)
 function calculateBearing(lat1, lon1, lat2, lon2) {
@@ -271,7 +272,7 @@ function NavigationPage() {
     try {
       map = new mapboxgl.Map({
         container: mapContainer.current,
-        style: "mapbox://styles/mapbox/streets-v12",
+        style: "mapbox://styles/mapbox/light-v11",
         center: [77.438, 12.8625],
         zoom: 16,
       });
