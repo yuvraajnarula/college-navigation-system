@@ -23,7 +23,6 @@ const tokenManager = {
   setRefreshToken: (token) => localStorage.setItem(REFRESH_TOKEN_KEY, token),
   clearRefreshToken: () => localStorage.removeItem(REFRESH_TOKEN_KEY),
 
-  // clear both tokens
   clearAll: () => {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(REFRESH_TOKEN_KEY);
@@ -33,6 +32,11 @@ const tokenManager = {
 // ---------- Request interceptor: attach access token ----------
 api.interceptors.request.use(
   (config) => {
+    // 👇 FIX 1: Skip adding the expired access token to the refresh request
+    if (config.url?.includes("/session/refresh")) {
+      return config;
+    }
+
     const token = tokenManager.getToken();
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -47,7 +51,13 @@ let isRefreshing = false;
 let subscribers = [];
 
 const onRefreshed = () => {
-  subscribers.forEach((cb) => cb());
+  subscribers.forEach((cb) => cb(null));
+  subscribers = [];
+};
+
+// 👇 FIX 2: Helper to reject queued requests if refresh fails
+const onRefreshFailed = (error) => {
+  subscribers.forEach((cb) => cb(error));
   subscribers = [];
 };
 
@@ -81,14 +91,16 @@ api.interceptors.response.use(
           console.log("Token expired, attempting refresh...");
           const refreshToken = tokenManager.getRefreshToken();
 
-          // If your backend expects the refresh token in the body:
-          const payload = refreshToken ? { refresh_token: refreshToken } : {};
-          // If your backend uses an httpOnly cookie, just call without payload
-          // and ensure withCredentials: true is set.
+          if (!refreshToken) {
+            throw new Error("No refresh token available in storage");
+          }
 
+          const payload = { refresh_token: refreshToken };
+
+          // Because we updated the request interceptor, this will NOT 
+          // send the expired access token in the headers
           const response = await api.post("/session/refresh", payload);
 
-          // Assume the response contains new access and refresh tokens
           const newAccessToken = response.data?.access_token;
           const newRefreshToken = response.data?.refresh_token;
 
@@ -107,9 +119,10 @@ api.interceptors.response.use(
         } catch (refreshError) {
           console.error("Token refresh failed:", refreshError);
           isRefreshing = false;
-          subscribers = [];
+          
+          // 👇 FIX 2: Reject all queued requests if refresh fails so they don't hang
+          onRefreshFailed(refreshError);
 
-          // Clear tokens and notify
           tokenManager.clearAll();
           if (typeof window !== "undefined") {
             window.dispatchEvent(new Event("auth:refresh-failed"));
@@ -119,8 +132,11 @@ api.interceptors.response.use(
       }
 
       // Queue the original request and retry with new token
-      return new Promise((resolve) => {
-        addSubscriber(() => resolve(api(originalRequest)));
+      return new Promise((resolve, reject) => {
+        addSubscriber((error) => {
+          if (error) reject(error);
+          else resolve(api(originalRequest));
+        });
       });
     }
 
@@ -145,7 +161,6 @@ function login(payload) {
     .post("/session/login", payload)
     .then((r) => {
       const data = r.data;
-      // Store tokens if returned
       if (data?.access_token) {
         tokenManager.setToken(data.access_token);
         if (data.refresh_token) {
@@ -190,7 +205,6 @@ function logout() {
       return r.data;
     })
     .catch((error) => {
-      // Still clear tokens even if logout request fails
       tokenManager.clearAll();
       console.error(
         "Logout request failed, but tokens cleared:",
@@ -266,7 +280,9 @@ async function getNavigationTrend(days = 7) {
 }
 
 async function getQrTrend(days = 7) {
-  const response = await api.get(`/dashboard/analytics/qr-trend?days=${days}`);
+  const response = await api.get(
+    `/dashboard/analytics/qr-trend?days=${days}`
+  );
   return response.data;
 }
 
@@ -301,7 +317,7 @@ export {
   getQrTrend,
   getPopularDestinations,
   getTrafficDistribution,
-  tokenManager, // expose for external use (e.g., map tile URL)
+  tokenManager,
 };
 
 // Optional: add global auth event listener for redirect
@@ -312,7 +328,6 @@ if (typeof window !== "undefined") {
     // window.location.href = '/login';
   });
 
-  // Expose API for debugging (optional)
   window.api = {
     login,
     register,
