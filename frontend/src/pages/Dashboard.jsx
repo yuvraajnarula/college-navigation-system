@@ -5,10 +5,10 @@ import QRScannerModal from "../components/QRScannerModal";
 import SearchModal from "../components/SearchModal";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
-import mapboxgl from "mapbox-gl";
-import MapboxWorker from "mapbox-gl/dist/mapbox-gl-csp-worker";
+
+import mapboxgl from "mapbox-gl/dist/mapbox-gl-csp";
 import 'mapbox-gl/dist/mapbox-gl.css';
-mapboxgl.workerClass = MapboxWorker;
+
 const QUICK_LINKS = [
   {
     label: "Library",

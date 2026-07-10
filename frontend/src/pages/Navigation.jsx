@@ -1,14 +1,12 @@
-import mapboxgl from "mapbox-gl";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { findPath, liveLocationUpdate } from "../api";
 import MobileWrapper from "../components/MobileWrapper";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
-import MapboxWorker from "mapbox-gl/dist/mapbox-gl-csp-worker";
+
+import mapboxgl from "mapbox-gl/dist/mapbox-gl-csp";
 import 'mapbox-gl/dist/mapbox-gl.css';
-mapboxgl.workerClass = MapboxWorker;
-// ──────────────────────────────────────────────────────────────
 // Helper (unchanged)
 function calculateBearing(lat1, lon1, lat2, lon2) {
   const dLon = ((lon2 - lon1) * Math.PI) / 180;
