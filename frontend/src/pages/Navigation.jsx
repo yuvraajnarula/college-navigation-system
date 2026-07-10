@@ -7,22 +7,7 @@ import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 
 // ──────────────────────────────────────────────────────────────
-// Unused – kept for potential future use
-// function calculateDistance(lat1, lon1, lat2, lon2) {
-//   const R = 6371000;
-//   const dLat = ((lat2 - lat1) * Math.PI) / 180;
-//   const dLon = ((lon2 - lon1) * Math.PI) / 180;
-//   const a =
-//     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-//     Math.cos((lat1 * Math.PI) / 180) *
-//       Math.cos((lat2 * Math.PI) / 180) *
-//       Math.sin(dLon / 2) *
-//       Math.sin(dLon / 2);
-//   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-//   return R * c;
-// }
-// ──────────────────────────────────────────────────────────────
-
+// Helper (unchanged)
 function calculateBearing(lat1, lon1, lat2, lon2) {
   const dLon = ((lon2 - lon1) * Math.PI) / 180;
   const y = Math.sin(dLon) * Math.cos((lat2 * Math.PI) / 180);
@@ -33,6 +18,7 @@ function calculateBearing(lat1, lon1, lat2, lon2) {
       Math.cos(dLon);
   return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
 }
+// ──────────────────────────────────────────────────────────────
 
 function NavigationPage() {
   const location = useLocation();
@@ -49,6 +35,7 @@ function NavigationPage() {
   const [navigationStarted, setNavigationStarted] = useState(false);
   const [showArrivalModal, setShowArrivalModal] = useState(false);
   const [mapError, setMapError] = useState(null);
+  const [mapLoading, setMapLoading] = useState(true);
 
   const userMarkerRef = useRef(null);
   const startMarkerRef = useRef(null);
@@ -64,10 +51,10 @@ function NavigationPage() {
   const [from, setFrom] = useState(qrSource || state?.from || null);
   const to = quickDestination || state?.to;
 
-  const MAPBOX_TOKEN = process.env.REACT_APP_MAPBOX_TOKEN;
   const mapContainer = useRef(null);
   const mapRef = useRef(null);
 
+  // ── Instructions (unchanged) ──────────────────────────────
   const instructions =
     pathResult?.coordinates?.length >= 3
       ? [
@@ -132,10 +119,12 @@ function NavigationPage() {
         ]
       : [];
 
+  // ── Auth guard ──────────────────────────────────────────────
   useEffect(() => {
     if (!isLoading && !user) navigate("/login");
   }, [isLoading, user, navigate]);
 
+  // ── Auto‑set `from` from quick destination ────────────────
   useEffect(() => {
     if (!quickDestination || from) return;
     navigator.geolocation.getCurrentPosition(
@@ -159,6 +148,7 @@ function NavigationPage() {
     );
   }, [quickDestination, from]);
 
+  // ── Fetch route ─────────────────────────────────────────────
   useEffect(() => {
     async function fetchPath() {
       if (!from || !to) return;
@@ -181,6 +171,7 @@ function NavigationPage() {
     fetchPath();
   }, [from, to, role]);
 
+  // ── Start navigation ────────────────────────────────────────
   const handleStartNavigation = async () => {
     if (!navigator.geolocation || !to) {
       setNavigationStarted(true);
@@ -216,7 +207,7 @@ function NavigationPage() {
     );
   };
 
-  // ─── Watch position for live navigation ──────────────────────────
+  // ─── Watch position for live navigation ──────────────────────
   useEffect(() => {
     if (
       !navigationStarted ||
@@ -264,82 +255,75 @@ function NavigationPage() {
     return () => navigator.geolocation.clearWatch(watchId);
   }, [navigationStarted, to, pathResult]);
 
-  // ─── Map initialisation ────────────────────────────────────────────
+  // ─── Map initialisation ──────────────────────────────────────
   useEffect(() => {
     if (!mapContainer.current) return;
 
-    if (!MAPBOX_TOKEN) {
+    if (!process.env.REACT_APP_MAPBOX_TOKEN) {
       setMapError("Mapbox token is missing. Please check your environment variables.");
       return;
     }
 
-    mapboxgl.accessToken = MAPBOX_TOKEN;
+    // Use a fallback style that is always available
+    const map = new mapboxgl.Map({
+      container: mapContainer.current,
+      style: "mapbox://styles/mapbox/streets-v12",
+      center: [77.438, 12.8625],
+      zoom: 16,
+    });
 
-    try {
-      const map = new mapboxgl.Map({
-        container: mapContainer.current,
-        style:
-          theme === "dark"
-            ? "mapbox://styles/mapbox/dark-v11"
-            : "mapbox://styles/mapbox/light-v11",
-        center: [77.438, 12.8625],
-        zoom: 16,
-      });
+    map.addControl(
+      new mapboxgl.NavigationControl({ showCompass: false }),
+      "bottom-right"
+    );
 
-      map.addControl(
-        new mapboxgl.NavigationControl({ showCompass: false }),
-        "bottom-right"
-      );
+    mapRef.current = map;
+    setMapLoading(true);
 
-      // Error listener
-      map.on("error", (e) => {
-        console.error("Mapbox error:", e);
-        if (e.error?.status === 401 || e.error?.status === 403) {
-          setMapError(
-            "Map style access denied. Please check your Mapbox token permissions (requires 'styles:read')."
-          );
-        } else {
-          setMapError("Failed to load map. Please try again later.");
-        }
-      });
+    map.once("load", () => {
+      setMapLoading(false);
+      setMapError(null);
 
-      map.on("load", () => {
-        console.log("Map style loaded.");
-        setMapError(null);
-      });
+      const desiredStyle =
+        theme === "dark"
+          ? "mapbox://styles/mapbox/dark-v11"
+          : "mapbox://styles/mapbox/light-v11";
 
-      mapRef.current = map;
-    } catch (err) {
-      console.error("Map initialisation error:", err);
-      setMapError("Could not initialise the map. Please refresh.");
-    }
+      if (desiredStyle !== "mapbox://styles/mapbox/streets-v12") {
+        map.setStyle(desiredStyle, { diff: false });
+      }
+    });
+
+    map.on("error", (e) => {
+      console.error("Mapbox error:", e);
+      if (e.error?.status === 401 || e.error?.status === 403) {
+        setMapError("Style access denied. Using fallback style.");
+      } else {
+        setMapError("Failed to load map. Please refresh.");
+      }
+      setMapLoading(false);
+    });
+
+    map.on("styleerror", () => {
+      setMapError("Map style could not be loaded.");
+      setMapLoading(false);
+    });
 
     return () => {
       if (mapRef.current) {
-        // Remove markers
-        if (userMarkerRef.current) {
-          userMarkerRef.current.remove();
-          userMarkerRef.current = null;
-        }
-        if (startMarkerRef.current) {
-          startMarkerRef.current.remove();
-          startMarkerRef.current = null;
-        }
-        if (endMarkerRef.current) {
-          endMarkerRef.current.remove();
-          endMarkerRef.current = null;
-        }
+        if (userMarkerRef.current) userMarkerRef.current.remove();
+        if (startMarkerRef.current) startMarkerRef.current.remove();
+        if (endMarkerRef.current) endMarkerRef.current.remove();
         mapRef.current.remove();
         mapRef.current = null;
       }
     };
-  }, [theme, MAPBOX_TOKEN]);
+  }, []); // ⬅️ No theme dependency – we change style after load
 
-  // ─── Draw route on map ─────────────────────────────────────────────
+  // ─── Draw route ──────────────────────────────────────────────
   useEffect(() => {
     if (!mapRef.current || !pathResult?.coordinates) return;
 
-    // Validate coordinates
     const validCoords = pathResult.coordinates.every(
       (c) =>
         typeof c.longitude === "number" &&
@@ -425,7 +409,7 @@ function NavigationPage() {
     drawRoute();
   }, [pathResult]);
 
-  // ─── Update user marker with live location ────────────────────────
+  // ─── Update user marker with live location ──────────────────
   useEffect(() => {
     if (!mapRef.current || !liveLocation) return;
     const map = mapRef.current;
@@ -457,7 +441,7 @@ function NavigationPage() {
     }
   }, [liveLocation]);
 
-  // ─── Render ──────────────────────────────────────────────────────────
+  // ─── Render ──────────────────────────────────────────────────
   return (
     <div className="cu-page" style={{ padding: "1.5rem 1.5rem 3rem" }}>
       {/* Header */}
@@ -653,9 +637,26 @@ function NavigationPage() {
           overflow: "hidden",
           border: "1px solid var(--border)",
           marginBottom: "1.25rem",
+          position: "relative",
         }}
       >
         <div ref={mapContainer} style={{ width: "100%", height: "100%" }} />
+        {mapLoading && (
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              background: "rgba(255,255,255,0.6)",
+              fontSize: "0.875rem",
+              color: "var(--text-3)",
+            }}
+          >
+            Loading map…
+          </div>
+        )}
       </div>
 
       {/* Navigation Control */}

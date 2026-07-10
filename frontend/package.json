@@ -11,7 +11,7 @@
     "html5-qrcode": "^2.3.8",
     "install": "^0.13.0",
     "jsqr": "^1.4.0",
-    "mapbox-gl": "^3.23.1",
+    "mapbox-gl": "^3.26.0",
     "npm": "^11.14.1",
     "react": "19.2.3",
     "react-dom": "19.2.3",

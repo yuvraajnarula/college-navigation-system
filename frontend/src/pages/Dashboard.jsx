@@ -5,7 +5,6 @@ import QRScannerModal from "../components/QRScannerModal";
 import SearchModal from "../components/SearchModal";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
-
 import mapboxgl from "mapbox-gl";
 
 const QUICK_LINKS = [
@@ -36,6 +35,7 @@ function DashboardContent() {
   const [openQR, setOpenQR] = useState(false);
   const [events, setEvents] = useState([]);
   const [mapError, setMapError] = useState(null);
+  const [mapLoading, setMapLoading] = useState(true);
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -69,8 +69,6 @@ function DashboardContent() {
   const userMarkerRef = useRef(null);
 
   const [currentLocation, setCurrentLocation] = useState(null);
-  console.log("Current Location:", currentLocation);
-  const MAPBOX_TOKEN = process.env.REACT_APP_MAPBOX_TOKEN;
 
   const loadEvents = async () => {
     try {
@@ -102,52 +100,59 @@ function DashboardContent() {
   useEffect(() => {
     if (!mapContainerRef.current) return;
 
-    // Validate token
-    if (!MAPBOX_TOKEN) {
+    // Token is set globally; but we still check for safety
+    if (!process.env.REACT_APP_MAPBOX_TOKEN) {
       setMapError("Mapbox token is missing. Please check your environment variables.");
       return;
     }
 
-    mapboxgl.accessToken = MAPBOX_TOKEN;
+    // 1. Create map with a fallback style that is always available
+    const map = new mapboxgl.Map({
+      container: mapContainerRef.current,
+      style: "mapbox://styles/mapbox/streets-v12", // fallback
+      center: [77.438, 12.8625],
+      zoom: 16,
+      attributionControl: false,
+    });
 
-    try {
-      const map = new mapboxgl.Map({
-        container: mapContainerRef.current,
-        style:
-          theme === "dark"
-            ? "mapbox://styles/mapbox/dark-v11"
-            : "mapbox://styles/mapbox/light-v11",
-        center: [77.438, 12.8625],
-        zoom: 16,
-        attributionControl: false,
-      });
+    mapRef.current = map;
+    setMapLoading(true);
 
-      // Listen for style loading errors
-      map.on("error", (e) => {
-        console.error("Mapbox error:", e);
-        if (e.error?.status === 401 || e.error?.status === 403) {
-          setMapError(
-            "Map style access denied. Please check your Mapbox token permissions (requires 'styles:read')."
-          );
-        } else {
-          setMapError("Failed to load map. Please try again later.");
-        }
-      });
+    // 2. When the fallback loads, try to switch to the desired style
+    map.once("load", () => {
+      setMapLoading(false);
+      setMapError(null);
 
-      map.on("load", () => {
-        console.log("Map style loaded successfully.");
-        setMapError(null);
-      });
+      const desiredStyle =
+        theme === "dark"
+          ? "mapbox://styles/mapbox/dark-v11"
+          : "mapbox://styles/mapbox/light-v11";
 
-      mapRef.current = map;
-    } catch (err) {
-      console.error("Map initialisation error:", err);
-      setMapError("Could not initialise the map. Please refresh.");
-    }
+      // Only switch if different from the fallback
+      if (desiredStyle !== "mapbox://styles/mapbox/streets-v12") {
+        map.setStyle(desiredStyle, { diff: false });
+      }
+    });
 
+    // 3. Listen for style loading errors
+    map.on("error", (e) => {
+      console.error("Mapbox error:", e);
+      if (e.error?.status === 401 || e.error?.status === 403) {
+        setMapError("Style access denied. Using fallback style.");
+      } else {
+        setMapError("Failed to load map. Please refresh.");
+      }
+      setMapLoading(false);
+    });
+
+    map.on("styleerror", () => {
+      setMapError("Map style could not be loaded.");
+      setMapLoading(false);
+    });
+
+    // 4. Cleanup
     return () => {
       if (mapRef.current) {
-        // Clean up any markers
         if (userMarkerRef.current) {
           userMarkerRef.current.remove();
           userMarkerRef.current = null;
@@ -156,7 +161,7 @@ function DashboardContent() {
         mapRef.current = null;
       }
     };
-  }, [theme, MAPBOX_TOKEN]);
+  }, []); // ⬅️ No theme dependency – we change style via `setStyle` on load
 
   // ─── User location watch ─────────────────────────────────────────
   useEffect(() => {
@@ -520,6 +525,7 @@ function DashboardContent() {
             height: 200,
             overflow: "hidden",
             padding: 0,
+            position: "relative",
           }}
         >
           <div
@@ -529,6 +535,22 @@ function DashboardContent() {
               height: "100%",
             }}
           />
+          {mapLoading && (
+            <div
+              style={{
+                position: "absolute",
+                inset: 0,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                background: "rgba(255,255,255,0.6)",
+                fontSize: "0.875rem",
+                color: "var(--text-3)",
+              }}
+            >
+              Loading map…
+            </div>
+          )}
         </div>
         {mapError && (
           <div
