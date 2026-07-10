@@ -8,11 +8,18 @@ import { useTheme } from "../context/ThemeContext";
 
 import mapboxgl from "mapbox-gl/dist/mapbox-gl-csp";
 import 'mapbox-gl/dist/mapbox-gl.css';
+
+// 👇 ADD WORKER SETUP FOR CSP BUILD 👇
+// This prevents the "s is not defined" Webpack transpilation error
 mapboxgl.workerClass = class {
   constructor() {
     return new Worker(new URL('mapbox-gl/dist/mapbox-gl-csp-worker', import.meta.url));
   }
 };
+// Note: If you get an error about 'import.meta.url', comment out the above block 
+// and use: mapboxgl.workerUrl = `${process.env.PUBLIC_URL}/mapbox-gl-csp-worker.js`;
+// (You would need to copy node_modules/mapbox-gl/dist/mapbox-gl-csp-worker.js to your public/ folder)
+
 const QUICK_LINKS = [
   {
     label: "Library",
@@ -102,67 +109,66 @@ function DashboardContent() {
     }
   }, [loading, user, navigate, location]);
 
-  // ─── Map initialisation ──────────────────────────────────────────
+  // ─── Map initialisation (UPDATED) ──────────────────────────────────
   useEffect(() => {
     if (!mapContainerRef.current) return;
 
-    // Token is set globally; but we still check for safety
     if (!process.env.REACT_APP_MAPBOX_TOKEN) {
       setMapError("Mapbox token is missing. Please check your environment variables.");
       return;
     }
 
-    // 1. Create map with a fallback style that is always available
-    console.log("Before map creation");
+    // 👇 1. ASSIGN TOKEN GLOBALLY 👇
+    mapboxgl.accessToken = process.env.REACT_APP_MAPBOX_TOKEN;
+
     let map;
     try {
-        map = new mapboxgl.Map({
+      map = new mapboxgl.Map({
         container: mapContainerRef.current,
         style: "mapbox://styles/mapbox/light-v11",
         center: [77.438, 12.8625],
         zoom: 16,
       });
 
-      console.log("Map object created", map);
+      // 👇 2. ALL MAP METHODS INSIDE TRY BLOCK 👇
+      mapRef.current = map;
+      setMapLoading(true);
+
+      map.once("load", () => {
+        setMapLoading(false);
+        setMapError(null);
+
+        const desiredStyle =
+          theme === "dark"
+            ? "mapbox://styles/mapbox/dark-v11"
+            : "mapbox://styles/mapbox/light-v11";
+
+        if (desiredStyle !== "mapbox://styles/mapbox/streets-v12") {
+          map.setStyle(desiredStyle, { diff: false });
+        }
+      });
+
+      map.on("error", (e) => {
+        console.error("Mapbox error:", e);
+        if (e.error?.status === 401 || e.error?.status === 403) {
+          setMapError("Style access denied. Using fallback style.");
+        } else {
+          setMapError("Failed to load map. Please refresh.");
+        }
+        setMapLoading(false);
+      });
+
+      map.on("styleerror", () => {
+        setMapError("Map style could not be loaded.");
+        setMapLoading(false);
+      });
+
     } catch (e) {
       console.error("Map constructor crashed:", e);
+      setMapError("Failed to initialize map. Please check your token.");
+      return; // 👈 3. RETURN EARLY TO PREVENT CRASHES
     }
-    mapRef.current = map;
-    setMapLoading(true);
 
-    // 2. When the fallback loads, try to switch to the desired style
-    map.once("load", () => {
-      setMapLoading(false);
-      setMapError(null);
-
-      const desiredStyle =
-        theme === "dark"
-          ? "mapbox://styles/mapbox/dark-v11"
-          : "mapbox://styles/mapbox/light-v11";
-
-      // Only switch if different from the fallback
-      if (desiredStyle !== "mapbox://styles/mapbox/streets-v12") {
-        map.setStyle(desiredStyle, { diff: false });
-      }
-    });
-
-    // 3. Listen for style loading errors
-    map.on("error", (e) => {
-      console.error("Mapbox error:", e);
-      if (e.error?.status === 401 || e.error?.status === 403) {
-        setMapError("Style access denied. Using fallback style.");
-      } else {
-        setMapError("Failed to load map. Please refresh.");
-      }
-      setMapLoading(false);
-    });
-
-    map.on("styleerror", () => {
-      setMapError("Map style could not be loaded.");
-      setMapLoading(false);
-    });
-
-    // 4. Cleanup
     return () => {
       if (mapRef.current) {
         if (userMarkerRef.current) {

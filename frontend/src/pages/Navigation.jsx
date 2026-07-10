@@ -7,11 +7,20 @@ import { useTheme } from "../context/ThemeContext";
 
 import mapboxgl from "mapbox-gl/dist/mapbox-gl-csp";
 import 'mapbox-gl/dist/mapbox-gl.css';
+
+// 👇 ADD WORKER SETUP FOR CSP BUILD 👇
+// This prevents the "s is not defined" Webpack transpilation error
 mapboxgl.workerClass = class {
   constructor() {
     return new Worker(new URL('mapbox-gl/dist/mapbox-gl-csp-worker', import.meta.url));
   }
-};function calculateBearing(lat1, lon1, lat2, lon2) {
+};
+// Note: If you get an error about 'import.meta.url', comment out the above block 
+// and use: mapboxgl.workerUrl = `${process.env.PUBLIC_URL}/mapbox-gl-csp-worker.js`;
+// (You would need to copy node_modules/mapbox-gl/dist/mapbox-gl-csp-worker.js to your public/ folder)
+
+// Helper (unchanged)
+function calculateBearing(lat1, lon1, lat2, lon2) {
   const dLon = ((lon2 - lon1) * Math.PI) / 180;
   const y = Math.sin(dLon) * Math.cos((lat2 * Math.PI) / 180);
   const x =
@@ -258,7 +267,7 @@ function NavigationPage() {
     return () => navigator.geolocation.clearWatch(watchId);
   }, [navigationStarted, to, pathResult]);
 
-  // ─── Map initialisation ──────────────────────────────────────
+  // ─── Map initialisation (UPDATED) ──────────────────────────────
   useEffect(() => {
     if (!mapContainer.current) return;
 
@@ -266,10 +275,11 @@ function NavigationPage() {
       setMapError("Mapbox token is missing. Please check your environment variables.");
       return;
     }
-    let map;
-    // Use a fallback style that is always available
-    console.log("Before map creation");
 
+    // 👇 1. ASSIGN TOKEN GLOBALLY 👇
+    mapboxgl.accessToken = process.env.REACT_APP_MAPBOX_TOKEN;
+
+    let map;
     try {
       map = new mapboxgl.Map({
         container: mapContainer.current,
@@ -278,47 +288,49 @@ function NavigationPage() {
         zoom: 16,
       });
 
-      console.log("Map object created", map);
+      // 👇 2. ALL MAP METHODS INSIDE TRY BLOCK 👇
+      map.addControl(
+        new mapboxgl.NavigationControl({ showCompass: false }),
+        "bottom-right"
+      );
+
+      mapRef.current = map;
+      setMapLoading(true);
+
+      map.once("load", () => {
+        setMapLoading(false);
+        setMapError(null);
+
+        const desiredStyle =
+          theme === "dark"
+            ? "mapbox://styles/mapbox/dark-v11"
+            : "mapbox://styles/mapbox/light-v11";
+
+        if (desiredStyle !== "mapbox://styles/mapbox/streets-v12") {
+          map.setStyle(desiredStyle, { diff: false });
+        }
+      });
+
+      map.on("error", (e) => {
+        console.error("Mapbox error:", e);
+        if (e.error?.status === 401 || e.error?.status === 403) {
+          setMapError("Style access denied. Using fallback style.");
+        } else {
+          setMapError("Failed to load map. Please refresh.");
+        }
+        setMapLoading(false);
+      });
+
+      map.on("styleerror", () => {
+        setMapError("Map style could not be loaded.");
+        setMapLoading(false);
+      });
+
     } catch (e) {
       console.error("Map constructor crashed:", e);
+      setMapError("Failed to initialize map. Please check your token.");
+      return; // 👈 3. RETURN EARLY TO PREVENT CRASHES
     }
-
-    map.addControl(
-      new mapboxgl.NavigationControl({ showCompass: false }),
-      "bottom-right"
-    );
-
-    mapRef.current = map;
-    setMapLoading(true);
-
-    map.once("load", () => {
-      setMapLoading(false);
-      setMapError(null);
-
-      const desiredStyle =
-        theme === "dark"
-          ? "mapbox://styles/mapbox/dark-v11"
-          : "mapbox://styles/mapbox/light-v11";
-
-      if (desiredStyle !== "mapbox://styles/mapbox/streets-v12") {
-        map.setStyle(desiredStyle, { diff: false });
-      }
-    });
-
-    map.on("error", (e) => {
-      console.error("Mapbox error:", e);
-      if (e.error?.status === 401 || e.error?.status === 403) {
-        setMapError("Style access denied. Using fallback style.");
-      } else {
-        setMapError("Failed to load map. Please refresh.");
-      }
-      setMapLoading(false);
-    });
-
-    map.on("styleerror", () => {
-      setMapError("Map style could not be loaded.");
-      setMapLoading(false);
-    });
 
     return () => {
       if (mapRef.current) {
@@ -329,7 +341,7 @@ function NavigationPage() {
         mapRef.current = null;
       }
     };
-  }, [theme]); // ⬅️ No theme dependency – we change style after load
+  }, [theme]); 
 
   // ─── Draw route ──────────────────────────────────────────────
   useEffect(() => {
