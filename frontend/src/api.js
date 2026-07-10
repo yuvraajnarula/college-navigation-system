@@ -5,7 +5,7 @@ const API_BASE =
 
 const api = axios.create({
   baseURL: API_BASE,
-  withCredentials: true,  // required if using cookies
+  withCredentials: true,  // 👈 This allows the browser to send HttpOnly cookies automatically
   headers: { "Content-Type": "application/json" },
 });
 
@@ -32,7 +32,7 @@ const tokenManager = {
 // ---------- Request interceptor: attach access token ----------
 api.interceptors.request.use(
   (config) => {
-    // 👇 FIX 1: Skip adding the expired access token to the refresh request
+    // Skip adding the expired access token to the refresh request
     if (config.url?.includes("/session/refresh")) {
       return config;
     }
@@ -55,7 +55,6 @@ const onRefreshed = () => {
   subscribers = [];
 };
 
-// 👇 FIX 2: Helper to reject queued requests if refresh fails
 const onRefreshFailed = (error) => {
   subscribers.forEach((cb) => cb(error));
   subscribers = [];
@@ -70,7 +69,6 @@ api.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config;
 
-    // Don't retry refresh on auth endpoints (avoid infinite loops)
     if (
       originalRequest.url.includes("/session/refresh") ||
       originalRequest.url.includes("/session/login") ||
@@ -80,7 +78,6 @@ api.interceptors.response.use(
       return Promise.reject(error);
     }
 
-    // Only handle 401 and only once per request
     if (error.response?.status === 401 && !originalRequest._retry) {
       originalRequest._retry = true;
 
@@ -91,14 +88,11 @@ api.interceptors.response.use(
           console.log("Token expired, attempting refresh...");
           const refreshToken = tokenManager.getRefreshToken();
 
-          if (!refreshToken) {
-            throw new Error("No refresh token available in storage");
-          }
+          // 👇 SMART REFRESH LOGIC 👇
+          // If we have a token in localStorage, send it in the body.
+          // If not, send an empty body and rely on the HttpOnly cookie.
+          const payload = refreshToken ? { refresh_token: refreshToken } : {};
 
-          const payload = { refresh_token: refreshToken };
-
-          // Because we updated the request interceptor, this will NOT 
-          // send the expired access token in the headers
           const response = await api.post("/session/refresh", payload);
 
           const newAccessToken = response.data?.access_token;
@@ -120,7 +114,6 @@ api.interceptors.response.use(
           console.error("Token refresh failed:", refreshError);
           isRefreshing = false;
           
-          // 👇 FIX 2: Reject all queued requests if refresh fails so they don't hang
           onRefreshFailed(refreshError);
 
           tokenManager.clearAll();
@@ -131,7 +124,6 @@ api.interceptors.response.use(
         }
       }
 
-      // Queue the original request and retry with new token
       return new Promise((resolve, reject) => {
         addSubscriber((error) => {
           if (error) reject(error);
@@ -271,7 +263,6 @@ async function liveLocationUpdate(payload) {
   }
 }
 
-// Dashboard analytics functions
 async function getNavigationTrend(days = 7) {
   const response = await api.get(
     `/dashboard/analytics/navigation-trend?days=${days}`
@@ -320,11 +311,9 @@ export {
   tokenManager,
 };
 
-// Optional: add global auth event listener for redirect
 if (typeof window !== "undefined") {
   window.addEventListener("auth:refresh-failed", () => {
     console.log("Authentication failed, redirecting to login...");
-    // Uncomment the line below to redirect automatically
     // window.location.href = '/login';
   });
 
