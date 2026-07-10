@@ -5,6 +5,7 @@ import { findPath, liveLocationUpdate } from "../api";
 import MobileWrapper from "../components/MobileWrapper";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
+mapboxgl.workerCount = 0;
 
 // ──────────────────────────────────────────────────────────────
 // Helper (unchanged)

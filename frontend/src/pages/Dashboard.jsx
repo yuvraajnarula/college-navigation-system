@@ -6,6 +6,7 @@ import SearchModal from "../components/SearchModal";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import mapboxgl from "mapbox-gl";
+mapboxgl.workerCount = 0;
 
 const QUICK_LINKS = [
   {

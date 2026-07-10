@@ -13,7 +13,7 @@ console.log(
 );
 
 mapboxgl.accessToken = process.env.REACT_APP_MAPBOX_TOKEN;
-
+console.log(process.env.REACT_APP_MAPBOX_TOKEN);
 const root = ReactDOM.createRoot(document.getElementById("root"));
 root.render(
   <React.StrictMode>
