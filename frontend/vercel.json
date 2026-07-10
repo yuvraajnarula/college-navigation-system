@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://college-navigation-system-76rj.vercel.app/api/:path*"
+    }
+  ]
+}
