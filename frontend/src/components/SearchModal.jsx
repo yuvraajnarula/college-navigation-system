@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import api from "../utils/axios.config";
+
+// 👇 1. Import from your main api.js file 
+// (Adjust the path if your api.js is located somewhere else, e.g., '../api')
+import api from "../utils/api"; 
 import "./theme.css";
 
 export default function SearchModal({ isOpen, qrSource, onClose, onNavigate }) {
@@ -25,7 +28,10 @@ export default function SearchModal({ isOpen, qrSource, onClose, onNavigate }) {
     try {
       setLoading(true);
       setError("");
-      const res = await api.get("/api/v1/locations/routing-points/");
+      
+      // 👇 2. Removed '/api/v1' because api.js already includes it in the baseURL
+      const res = await api.get("/locations/routing-points/");
+      
       setLocations(res.data.points || []);
     } catch {
       setError("Couldn't load locations. Tap to retry.");
