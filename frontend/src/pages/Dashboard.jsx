@@ -79,7 +79,7 @@ function DashboardContent() {
 
   const loadEvents = async () => {
     try {
-      const response = await fetch("http://localhost:8000/api/v1/events");
+      const response = await fetch(`${process.env.REACT_APP_API_URL}/events`);
 
       const data = await response.json();
 
