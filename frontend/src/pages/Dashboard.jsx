@@ -8,7 +8,11 @@ import { useTheme } from "../context/ThemeContext";
 
 import mapboxgl from "mapbox-gl/dist/mapbox-gl-csp";
 import 'mapbox-gl/dist/mapbox-gl.css';
-
+mapboxgl.workerClass = class {
+  constructor() {
+    return new Worker(new URL('mapbox-gl/dist/mapbox-gl-csp-worker', import.meta.url));
+  }
+};
 const QUICK_LINKS = [
   {
     label: "Library",

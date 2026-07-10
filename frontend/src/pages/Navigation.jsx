@@ -7,8 +7,11 @@ import { useTheme } from "../context/ThemeContext";
 
 import mapboxgl from "mapbox-gl/dist/mapbox-gl-csp";
 import 'mapbox-gl/dist/mapbox-gl.css';
-// Helper (unchanged)
-function calculateBearing(lat1, lon1, lat2, lon2) {
+mapboxgl.workerClass = class {
+  constructor() {
+    return new Worker(new URL('mapbox-gl/dist/mapbox-gl-csp-worker', import.meta.url));
+  }
+};function calculateBearing(lat1, lon1, lat2, lon2) {
   const dLon = ((lon2 - lon1) * Math.PI) / 180;
   const y = Math.sin(dLon) * Math.cos((lat2 * Math.PI) / 180);
   const x =
