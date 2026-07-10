@@ -22,6 +22,7 @@ app.add_middleware(
     allow_origins=[os.getenv("FRONTEND")],
     allow_credentials=True,
     allow_methods=["*"],
+    allow_origin_regex=r"https://college-navigation-system-.*\.vercel\.app",
     allow_headers=["*"],
 )
 
