@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
-// 👇 1. Import from your main api.js file 
-// (Adjust the path if your api.js is located somewhere else, e.g., '../api')
-import api from "../utils/api"; 
+
+import api from "../"; 
 import "./theme.css";
 
 export default function SearchModal({ isOpen, qrSource, onClose, onNavigate }) {
