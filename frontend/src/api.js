@@ -29,14 +29,12 @@ const tokenManager = {
   },
 };
 
-// ---------- Request interceptor: attach access token ----------
+// ---------- Request interceptor ----------
 api.interceptors.request.use(
   (config) => {
-    // Skip adding the expired access token to the refresh request
     if (config.url?.includes("/session/refresh")) {
       return config;
     }
-
     const token = tokenManager.getToken();
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -46,7 +44,7 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// ---------- Response interceptor: handle 401 and refresh ----------
+// ---------- Response interceptor ----------
 let isRefreshing = false;
 let subscribers = [];
 
@@ -87,17 +85,31 @@ api.interceptors.response.use(
         try {
           console.log("Token expired, attempting refresh...");
           const refreshToken = tokenManager.getRefreshToken();
+          
+          // 👇 DIAGNOSTIC LOG 👇
+          console.warn("🔍 DEBUG: Refresh token from localStorage is:", refreshToken);
 
-          // 👇 FIX: Send refresh token in Authorization header 👇
-          // Most backends (like FastAPI OAuth2) expect the refresh token 
-          // in the header, NOT in the JSON body.
-          const config = {};
+          if (!refreshToken) {
+            console.error("🔍 DEBUG: No refresh token found in storage! Check your /session/login response.");
+          }
+
+          // 👇 CATCH-ALL: Send it in EVERY possible way 👇
+          const payload = {};
+          const config = { headers: {} };
+
           if (refreshToken) {
-            config.headers = { Authorization: `Bearer ${refreshToken}` };
+            // 1. In JSON body (try both common key names)
+            payload.refresh_token = refreshToken;
+            payload.refreshToken = refreshToken;
+            
+            // 2. In Authorization header
+            config.headers.Authorization = `Bearer ${refreshToken}`;
           }
           
-          // We send an empty body {} because the token is in the header
-          const response = await api.post("/session/refresh", {}, config);
+          console.log("🔍 DEBUG: Sending to /session/refresh -> Payload:", payload, "Headers:", config.headers);
+
+          // The browser will automatically send HttpOnly cookies because of withCredentials: true
+          const response = await api.post("/session/refresh", payload, config);
 
           const newAccessToken = response.data?.access_token;
           const newRefreshToken = response.data?.refresh_token || response.data?.refreshToken;
@@ -107,7 +119,7 @@ api.interceptors.response.use(
             if (newRefreshToken) {
               tokenManager.setRefreshToken(newRefreshToken);
             }
-            console.log("Token refresh successful");
+            console.log("✅ Token refresh successful");
           } else {
             throw new Error("No access token in refresh response");
           }
@@ -115,12 +127,12 @@ api.interceptors.response.use(
           isRefreshing = false;
           onRefreshed();
         } catch (refreshError) {
-          console.error("Token refresh failed:", refreshError);
+          console.error("❌ Token refresh failed:", refreshError);
           isRefreshing = false;
           
           onRefreshFailed(refreshError);
-
           tokenManager.clearAll();
+          
           if (typeof window !== "undefined") {
             window.dispatchEvent(new Event("auth:refresh-failed"));
           }
@@ -140,120 +152,51 @@ api.interceptors.response.use(
   }
 );
 
-// ---------- API Functions ----------
-
-function health() {
-  return api.get("/health").then((r) => r.data);
-}
-
-function getQR(locationId) {
-  return api
-    .get(`/qr/${encodeURIComponent(locationId)}`, { responseType: "blob" })
-    .then((r) => r.data);
-}
+// ---------- API Functions (Unchanged) ----------
+function health() { return api.get("/health").then((r) => r.data); }
+function getQR(locationId) { return api.get(`/qr/${encodeURIComponent(locationId)}`, { responseType: "blob" }).then((r) => r.data); }
 
 function login(payload) {
-  return api
-    .post("/session/login", payload)
-    .then((r) => {
+  return api.post("/session/login", payload).then((r) => {
       const data = r.data;
       if (data?.access_token) {
         tokenManager.setToken(data.access_token);
-        // 👇 Handle both snake_case and camelCase from backend
         const rt = data.refresh_token || data.refreshToken;
-        if (rt) {
-          tokenManager.setRefreshToken(rt);
-        }
+        if (rt) tokenManager.setRefreshToken(rt);
         console.log("Auth tokens stored");
       }
       return data;
-    })
-    .catch((error) => {
-      console.error("Login failed:", error.response?.data);
-      throw error;
-    });
+    }).catch((error) => { console.error("Login failed:", error.response?.data); throw error; });
 }
 
 function register(payload) {
-  return api
-    .post("/session/register", payload)
-    .then((r) => {
+  return api.post("/session/register", payload).then((r) => {
       const data = r.data;
       if (data?.access_token) {
         tokenManager.setToken(data.access_token);
         const rt = data.refresh_token || data.refreshToken;
-        if (rt) {
-          tokenManager.setRefreshToken(rt);
-        }
-        console.log("Auth tokens stored after registration");
+        if (rt) tokenManager.setRefreshToken(rt);
       }
       return data;
-    })
-    .catch((error) => {
-      console.error("Registration failed:", error.response?.data);
-      throw error;
-    });
+    }).catch((error) => { console.error("Registration failed:", error.response?.data); throw error; });
 }
 
 function logout() {
-  return api
-    .post("/session/logout")
-    .then((r) => {
-      tokenManager.clearAll();
-      console.log("Auth tokens cleared");
-      return r.data;
-    })
-    .catch((error) => {
-      tokenManager.clearAll();
-      console.error(
-        "Logout request failed, but tokens cleared:",
-        error.response?.data
-      );
-      throw error;
-    });
+  return api.post("/session/logout").then((r) => {
+      tokenManager.clearAll(); return r.data;
+    }).catch((error) => { tokenManager.clearAll(); throw error; });
 }
 
-function me() {
-  return api
-    .get("/session/me")
-    .then((r) => r.data)
-    .catch((error) => {
-      console.error(
-        "Session me error:",
-        error.response?.status,
-        error.response?.data
-      );
-      throw error;
-    });
-}
-
-function updateLocation(coords) {
-  return api
-    .put("/session/location", coords)
-    .then((r) => r.data)
-    .catch((error) => {
-      console.error("Update location error:", error.response?.data);
-      throw error;
-    });
-}
+function me() { return api.get("/session/me").then((r) => r.data).catch((error) => { throw error; }); }
+function updateLocation(coords) { return api.put("/session/location", coords).then((r) => r.data).catch((error) => { throw error; }); }
 
 async function findPath(from, to, role = "visitor") {
   try {
-    const response = await api.post("/locations/findPath", {
-      start: from,
-      end: to,
-    });
+    const response = await api.post("/locations/findPath", { start: from, end: to });
     return response.data;
   } catch (error) {
-    console.error("Error finding path:", error);
-    if (error.response?.data) {
-      return error.response.data;
-    }
-    return {
-      success: false,
-      message: error.message || "Failed to find path",
-      error: error.message,
-    };
+    if (error.response?.data) return error.response.data;
+    return { success: false, message: error.message || "Failed to find path", error: error.message };
   }
 }
 
@@ -261,78 +204,20 @@ async function liveLocationUpdate(payload) {
   try {
     const response = await api.post("/locations/live-location-update", payload);
     return response.data;
-  } catch (error) {
-    console.error(
-      "Live location update failed:",
-      error.response?.data || error.message
-    );
-    throw error;
-  }
+  } catch (error) { throw error; }
 }
 
-async function getNavigationTrend(days = 7) {
-  const response = await api.get(
-    `/dashboard/analytics/navigation-trend?days=${days}`
-  );
-  return response.data;
-}
-
-async function getQrTrend(days = 7) {
-  const response = await api.get(
-    `/dashboard/analytics/qr-trend?days=${days}`
-  );
-  return response.data;
-}
-
-async function getPopularDestinations(days = 7) {
-  const response = await api.get(
-    `/dashboard/analytics/popular-destinations?days=${days}`
-  );
-  return response.data;
-}
-
-async function getTrafficDistribution(days = 7) {
-  const response = await api.get(
-    `/dashboard/analytics/traffic-distribution?days=${days}`
-  );
-  return response.data;
-}
+async function getNavigationTrend(days = 7) { return (await api.get(`/dashboard/analytics/navigation-trend?days=${days}`)).data; }
+async function getQrTrend(days = 7) { return (await api.get(`/dashboard/analytics/qr-trend?days=${days}`)).data; }
+async function getPopularDestinations(days = 7) { return (await api.get(`/dashboard/analytics/popular-destinations?days=${days}`)).data; }
+async function getTrafficDistribution(days = 7) { return (await api.get(`/dashboard/analytics/traffic-distribution?days=${days}`)).data; }
 
 // ---------- Exports ----------
 export default api;
-
-export {
-  findPath,
-  getQR,
-  health,
-  login,
-  logout,
-  me,
-  register,
-  updateLocation,
-  liveLocationUpdate,
-  getNavigationTrend,
-  getQrTrend,
-  getPopularDestinations,
-  getTrafficDistribution,
-  tokenManager,
-};
+export { findPath, getQR, health, login, logout, me, register, updateLocation, liveLocationUpdate, getNavigationTrend, getQrTrend, getPopularDestinations, getTrafficDistribution, tokenManager };
 
 if (typeof window !== "undefined") {
   window.addEventListener("auth:refresh-failed", () => {
     console.log("Authentication failed, redirecting to login...");
-    // window.location.href = '/login';
   });
-
-  window.api = {
-    login,
-    register,
-    logout,
-    me,
-    updateLocation,
-    findPath,
-    health,
-    getQR,
-    tokenManager,
-  };
 }
