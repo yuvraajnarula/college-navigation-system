@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState, useRef } from 'react';
 
 import api from '../api'; 
 
@@ -16,6 +16,18 @@ export function AuthProvider({ children }) {
     try {
       const response = await api.post('/session/login', credentials);
       setUser(response.data.user);
+      startRefresh();
+      return response.data;
+    } catch (error) {
+      throw error;
+    }
+  };
+
+  const adminLogin = async (credentials = {}) => {
+    try {
+      const response = await api.post('/session/admin-login', credentials);
+      setUser(response.data.user);
+      startRefresh();
       return response.data;
     } catch (error) {
       throw error;
@@ -40,6 +52,7 @@ export function AuthProvider({ children }) {
     } catch (error) {
       console.error('Logout error:', error);
     } finally {
+      stopRefresh();
       setUser(null);
     }
   };
@@ -61,10 +74,35 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     checkAuth();
+    return () => stopRefresh();
   }, []);
+
+  const refreshIntervalRef = useRef(null);
+
+  const stopRefresh = () => {
+    if (refreshIntervalRef.current) {
+      clearInterval(refreshIntervalRef.current);
+      refreshIntervalRef.current = null;
+    }
+  };
+
+  const startRefresh = () => {
+    stopRefresh();
+    // refresh every 25 minutes to avoid session expiry (SESSION_EXPIRE_SECONDS=3600)
+    refreshIntervalRef.current = setInterval(async () => {
+      try {
+        await api.post('/session/refresh');
+      } catch (err) {
+        console.warn('Session refresh failed', err);
+        stopRefresh();
+        setUser(null);
+      }
+    }, 25 * 60 * 1000);
+  };
 
   const value = {
     user,
+    adminLogin,
     login,
     register,
     logout,

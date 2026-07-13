@@ -1,6 +1,6 @@
 # session.py
 from fastapi import APIRouter, HTTPException, status, Response, Request
-from app.schemas.User import SessionUser, UserResponse, UserRole
+from app.schemas.User import SessionUser, UserResponse, UserRole, UserLogin
 from app.services.auth import get_auth_service
 from app.core.config import settings
 from datetime import datetime
@@ -61,6 +61,50 @@ async def login(
 
     return {
         "message": "Guest login successful",
+        "user": _serialize_user_response(session_data)
+    }
+
+
+@router.post("/admin-login", response_model=dict)
+async def admin_login(
+    credentials: UserLogin,
+    response: Response,
+    request: Request,
+):
+    client_ip = request.client.host if request.client else "unknown"
+    await rate_limiter.check_rate_limit(
+        f"admin_login:{client_ip}",
+        "admin_login",
+        UserRole.ADMIN
+    )
+
+    auth = get_auth_service()
+    user = await auth.authenticate_user(credentials.email, credentials.password)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
+
+    # Ensure user is admin
+    if user.get("role") != UserRole.ADMIN:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient privileges")
+
+    session_id, session_data = await auth.create_session(
+        user,
+        client_ip,
+        user.get("coords", [0.0, 0.0])
+    )
+
+    response.set_cookie(
+        key="session_id",
+        value=session_id,
+        max_age=settings.SESSION_EXPIRE_SECONDS,
+        httponly=True,
+        secure=True,
+        samesite="none",
+        path="/"
+    )
+
+    return {
+        "message": "Admin login successful",
         "user": _serialize_user_response(session_data)
     }
 
