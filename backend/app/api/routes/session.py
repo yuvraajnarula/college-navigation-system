@@ -1,8 +1,7 @@
 # session.py
-from fastapi import APIRouter, Depends, HTTPException, status, Response, Request
+from fastapi import APIRouter, HTTPException, status, Response, Request
 from app.schemas.User import SessionUser, UserResponse, UserRole
 from app.services.auth import get_auth_service
-from app.api.deps import get_current_user, rate_limit_dependency, require_role
 from app.core.config import settings
 from datetime import datetime
 from app.services.ratelimiter import rate_limiter
@@ -73,35 +72,26 @@ async def register():
     )
 
 @router.post("/logout")
-async def logout(
-    response: Response,
-    request: Request,
-    current_user: SessionUser = Depends(get_current_user)
-):
-    await rate_limiter.check_rate_limit(
-        f"logout:{current_user.uuid}", 
-        "public", 
-        current_user.role
-    )
-    
-    auth = get_auth_service()
+async def logout(response: Response, request: Request):
     session_id = request.cookies.get("session_id")
     if session_id:
-        await auth.delete_session(session_id, current_user.uuid)
-    
+        auth = get_auth_service()
+        await auth.delete_session(session_id, "guest")
+
     response.delete_cookie("session_id")
     return {"message": "Logged out successfully"}
 
 @router.get("/me", response_model=UserResponse)
-async def get_current_user_info(
-    current_user: SessionUser = Depends(get_current_user)
-):
-    await rate_limiter.check_rate_limit(
-        f"profile:{current_user.uuid}", 
-        "public", 
-        current_user.role
-    )
-    
+async def get_current_user_info(request: Request):
+    session_id = request.cookies.get("session_id")
+    if not session_id:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+
+    auth = get_auth_service()
+    current_user = await auth.get_session_user(session_id)
+    if not current_user:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired session")
+
     return UserResponse(
         uuid=current_user.uuid,
         email=current_user.email,
@@ -111,39 +101,19 @@ async def get_current_user_info(
     )
 
 @router.post("/refresh")
-async def refresh_session(
-    request: Request,
-    response: Response,
-    current_user: SessionUser = Depends(get_current_user)
-):
-    await rate_limiter.check_rate_limit(
-        f"refresh:{current_user.uuid}", 
-        "public", 
-        current_user.role
-    )
-    
+async def refresh_session(request: Request, response: Response):
     auth = get_auth_service()
     session_id = request.cookies.get("session_id")
     if session_id and await auth.refresh_session(session_id):
         return {"message": "Session refreshed"}
-    
+
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="No active session"
     )
 
 @router.put("/location")
-async def update_location(
-    request: Request,
-    coords: List[float],
-    current_user: SessionUser = Depends(get_current_user)
-):
-    await rate_limiter.check_rate_limit(
-        f"location:{current_user.uuid}", 
-        "location", 
-        current_user.role
-    )
-    
+async def update_location(request: Request, coords: List[float]):
     auth = get_auth_service()
     session_id = request.cookies.get("session_id")
     if not session_id:
@@ -151,41 +121,42 @@ async def update_location(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="No active session"
         )
-    
+
     if len(coords) != 2:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Coordinates must be a list of 2 numbers [latitude, longitude]"
         )
-    
+
     updated_user = await auth.update_user_location(
-        session_id, 
-        coords, 
-        request.client.host
+        session_id,
+        coords,
+        request.client.host or "unknown"
     )
-    
+
     if updated_user:
         return {
             "message": "Location updated",
             "coords": updated_user.coords,
             "last_updated": updated_user.last_updated
         }
-    
+
     raise HTTPException(
         status_code=status.HTTP_404_NOT_FOUND,
         detail="Session not found"
     )
 
 @router.get("/profile")
-async def get_user_profile(
-    current_user: SessionUser = Depends(get_current_user)
-):
-    await rate_limiter.check_rate_limit(
-        f"profile:{current_user.uuid}", 
-        "public", 
-        current_user.role
-    )
-    
+async def get_user_profile(request: Request):
+    session_id = request.cookies.get("session_id")
+    if not session_id:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+
+    auth = get_auth_service()
+    current_user = await auth.get_session_user(session_id)
+    if not current_user:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired session")
+
     return {
         "uuid": current_user.uuid,
         "username": current_user.username,
@@ -198,15 +169,16 @@ async def get_user_profile(
     }
 
 @router.get("/status")
-async def get_session_status(
-    current_user: SessionUser = Depends(get_current_user)
-):
-    await rate_limiter.check_rate_limit(
-        f"status:{current_user.uuid}", 
-        "public", 
-        current_user.role
-    )
-    
+async def get_session_status(request: Request):
+    session_id = request.cookies.get("session_id")
+    if not session_id:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+
+    auth = get_auth_service()
+    current_user = await auth.get_session_user(session_id)
+    if not current_user:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired session")
+
     return {
         "is_active": True,
         "user": {

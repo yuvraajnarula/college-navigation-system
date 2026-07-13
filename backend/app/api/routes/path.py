@@ -1,12 +1,11 @@
 from app.db.connection import get_db
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from typing import List, Optional
 import csv
 import os
 import threading
-from app.api.deps import get_current_user
 from app.services.routing_engine import get_routing_engine
 from app.api.graph import (
     get_cached_graph,
@@ -265,7 +264,7 @@ async def parse_csv_file():
 
 
 @router.get("", response_model=LocationResponse)
-async def get_locations(current_user=Depends(get_current_user)):
+async def get_locations():
 
     try:
 
@@ -287,7 +286,7 @@ async def get_locations(current_user=Depends(get_current_user)):
 
 
 @router.get("/points")
-async def get_points(current_user=Depends(get_current_user)):
+async def get_points():
 
     try:
 
@@ -306,7 +305,7 @@ async def get_points(current_user=Depends(get_current_user)):
 
 
 @router.get("/lines")
-async def get_lines(current_user=Depends(get_current_user)):
+async def get_lines():
 
     try:
 
@@ -325,10 +324,7 @@ async def get_lines(current_user=Depends(get_current_user)):
 
 
 @router.get("/search/{name}")
-async def search_location(
-    name: str,
-    current_user=Depends(get_current_user)
-):
+async def search_location(name: str):
 
     try:
 
@@ -360,9 +356,7 @@ async def search_location(
 
 
 @router.get("/routing-points")
-async def get_routing_points(
-    current_user=Depends(get_current_user)
-):
+async def get_routing_points():
 
     try:
 
@@ -475,16 +469,13 @@ def _find_path_sync(start: str, end: str, user_uuid: str):
 
 
 @router.post("/findPath")
-async def find_path_debug(
-    route_request: RouteRequest,
-    current_user=Depends(get_current_user)
-):
+async def find_path_debug(route_request: RouteRequest):
     try:
         return await run_in_threadpool(
             _find_path_sync,
             route_request.start,
             route_request.end,
-            current_user.uuid
+            "guest"
         )
 
     except Exception as e:
@@ -575,10 +566,7 @@ def _live_location_update_sync(
 
 
 @router.post("/live-location-update", response_model=LiveLocationResponse)
-async def live_location_update(
-    request: DeviationCheckRequest,
-    current_user=Depends(get_current_user)
-):
+async def live_location_update(request: DeviationCheckRequest):
     try:
         return await run_in_threadpool(
             _live_location_update_sync,

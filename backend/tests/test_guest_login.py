@@ -3,13 +3,14 @@ from unittest.mock import AsyncMock, patch
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.api.routes import session as session_route
+from app.api.routes import session as session_route, path as path_route
 
 
 class GuestLoginTests(unittest.TestCase):
     def setUp(self):
         app = FastAPI()
         app.include_router(session_route.router, prefix="/api/v1")
+        app.include_router(path_route.router, prefix="/api/v1")
         self.client = TestClient(app)
 
     def test_guest_login_creates_session_without_credentials(self):
@@ -35,6 +36,13 @@ class GuestLoginTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["message"], "Guest login successful")
         self.assertEqual(response.json()["user"]["role"], "visitor")
+
+    def test_locations_are_available_without_auth(self):
+        response = self.client.get("/api/v1/locations")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("points", response.json())
+        self.assertIn("lines", response.json())
 
 
 if __name__ == "__main__":
