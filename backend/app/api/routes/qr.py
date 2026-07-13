@@ -74,7 +74,7 @@ def regenerate_qr(qr_id: str):
 def generate_qr(location_id: str):
 
     url = (
-        f"{os.getenv("FRONTEND_URL")}/"
+        f"{os.getenv("FRONTEND")}/"
         f"dashboard?source={location_id}"
     )
 
