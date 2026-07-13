@@ -795,6 +795,37 @@ const Sparkline = ({ data, color, width = 80, height = 28 }) => {
     })
     .join(" ");
   
+  if (isLoading) {
+    return (
+      <div style={{display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh'}}>
+        <div>Loading...</div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div style={{display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', background: t.bg}}>
+        <div style={{width: 360, padding: 24, borderRadius: 12, background: t.bgCard, boxShadow: '0 6px 20px rgba(0,0,0,0.12)'}}>
+          <h3 style={{marginBottom: 8, color: t.text}}>Admin Login</h3>
+          <p style={{marginBottom: 12, color: t.textMuted, fontSize: 13}}>Enter admin credentials to access the console</p>
+          <form onSubmit={handleAdminLogin}>
+            <div style={{marginBottom: 8}}>
+              <input value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} placeholder="Email" style={{width: '100%', padding: '10px 12px', borderRadius: 8, border: `1px solid ${t.border}`, background: t.bgInput, color: t.text}} />
+            </div>
+            <div style={{marginBottom: 12}}>
+              <input type="password" value={adminPassword} onChange={(e) => setAdminPassword(e.target.value)} placeholder="Password" style={{width: '100%', padding: '10px 12px', borderRadius: 8, border: `1px solid ${t.border}`, background: t.bgInput, color: t.text}} />
+            </div>
+            {adminError && <div style={{color: 'var(--error, #ef4444)', marginBottom: 8}}>{adminError}</div>}
+            <div style={{display: 'flex', justifyContent: 'flex-end'}}>
+              <button disabled={adminSubmitting} type="submit" style={{background: t.accent, color: '#fff', border: 'none', padding: '10px 14px', borderRadius: 8, cursor: 'pointer'}}>{adminSubmitting ? 'Signing in...' : 'Sign in'}</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <svg
       width={width}
