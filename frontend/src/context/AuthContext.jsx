@@ -12,9 +12,8 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  const login = async (credentials) => {
+  const login = async (credentials = {}) => {
     try {
-      // 👇 2. Removed '/api/v1' because api.js already includes it in the baseURL
       const response = await api.post('/session/login', credentials);
       setUser(response.data.user);
       return response.data;

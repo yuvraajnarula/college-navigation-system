@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import MobileWrapper from "../components/MobileWrapper";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
@@ -11,19 +11,15 @@ function LoginForm() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [form, setForm] = useState({ email: "", password: "" });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-
-  const handleChange = (e) =>
-    setForm({ ...form, [e.target.name]: e.target.value });
 
   async function handleSubmit(e) {
     e.preventDefault();
     setError("");
     setLoading(true);
     try {
-      const response = await login(form);
+      const response = await login();
 
       if (response.user.role === "admin") {
         navigate("/admin");
@@ -36,7 +32,7 @@ function LoginForm() {
       }
     } catch (err) {
       setError(
-        err.response?.data?.detail || "Invalid credentials. Please try again.",
+        err.response?.data?.detail || "Unable to start guest session. Please try again.",
       );
     } finally {
       setLoading(false);
@@ -130,44 +126,17 @@ function LoginForm() {
             marginBottom: "0.375rem",
           }}
         >
-          Welcome back
+          Continue as guest
         </h1>
         <p style={{ fontSize: "0.9375rem", color: "var(--text-2)" }}>
-          Sign in to your campus account
+          Jump into campus navigation without creating an account.
         </p>
       </div>
 
-      {/* Form */}
       <form
         onSubmit={handleSubmit}
         style={{ display: "flex", flexDirection: "column", gap: "1rem" }}
       >
-        <div>
-          <label className="cu-label">Email address</label>
-          <input
-            className="cu-input"
-            name="email"
-            type="email"
-            placeholder="you@christuniversity.in"
-            value={form.email}
-            onChange={handleChange}
-            required
-          />
-        </div>
-
-        <div>
-          <label className="cu-label">Password</label>
-          <input
-            className="cu-input"
-            name="password"
-            type="password"
-            placeholder="Enter your password"
-            value={form.password}
-            onChange={handleChange}
-            required
-          />
-        </div>
-
         {error && <p className="cu-error">{error}</p>}
 
         <button
@@ -176,26 +145,13 @@ function LoginForm() {
           disabled={loading}
           style={{ marginTop: "0.5rem", opacity: loading ? 0.7 : 1 }}
         >
-          {loading ? "Signing in…" : "Sign in"}
+          {loading ? "Starting session…" : "Continue as guest"}
         </button>
       </form>
 
       <div
         style={{ marginTop: "auto", paddingTop: "2rem", textAlign: "center" }}
       >
-        <p style={{ fontSize: "0.875rem", color: "var(--text-2)" }}>
-          Don't have an account?{" "}
-          <Link
-            to="/register"
-            style={{
-              color: "var(--accent)",
-              fontWeight: 600,
-              textDecoration: "none",
-            }}
-          >
-            Register
-          </Link>
-        </p>
         <p
           style={{
             fontSize: "0.75rem",

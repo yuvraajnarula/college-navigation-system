@@ -97,9 +97,9 @@ function LandingContent() {
         <button
           className="cu-btn-ghost"
           style={{ width: "100%" }}
-          onClick={() => navigate("/register")}
+          onClick={() => navigate("/login")}
         >
-          Create account
+          Continue as guest
         </button>
       </div>
 

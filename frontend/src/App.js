@@ -1,4 +1,4 @@
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import MobileWrapper from "./components/MobileWrapper";
 import { AuthProvider } from "./context/AuthContext"; // ✔ correct now
 import { ThemeProvider } from "./context/ThemeContext";
@@ -7,7 +7,6 @@ import Dashboard from "./pages/Dashboard";
 import Landing from "./pages/Landing";
 import Login from "./pages/Login";
 import Navigation from "./pages/Navigation";
-import Register from "./pages/Register";
 
 function Home() {
   return (
@@ -24,7 +23,7 @@ function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/" element={<Home />} />
-            <Route path="/register" element={<Register />} />
+            <Route path="/register" element={<Navigate to="/login" replace />} />
             <Route path="/login" element={<Login />} />
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/navigation" element={<Navigation />} />

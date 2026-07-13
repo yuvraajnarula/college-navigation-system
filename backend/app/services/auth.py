@@ -38,6 +38,19 @@ class AuthService:
 
         return await run_in_threadpool(_work)
 
+    async def create_guest_user(self, ip: str, coords: list) -> Dict:
+        guest_id = uuid.uuid4().hex[:8]
+        guest_data = {
+            "username": f"guest_{guest_id}",
+            "email": f"guest+{guest_id}@guest.local",
+            "full_name": "Guest User",
+            "password": f"guest-{guest_id}",
+            "role": UserRole.VISITOR,
+            "coords": coords or [0.0, 0.0],
+            "campus_id": None,
+        }
+        return await self.register_user(guest_data)
+
     async def create_session(self, user: Dict, ip: str, coords: list) -> tuple:
         session_id = str(uuid.uuid4())
         expires_at = datetime.utcnow() + timedelta(hours=1)

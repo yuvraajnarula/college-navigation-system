@@ -1,47 +1,55 @@
 # session.py
 from fastapi import APIRouter, Depends, HTTPException, status, Response, Request
-from app.schemas.User import UserLogin, UserRegister, SessionUser, UserResponse, UserRole
-from app.services.auth import get_auth_service   # changed import
+from app.schemas.User import SessionUser, UserResponse, UserRole
+from app.services.auth import get_auth_service
 from app.api.deps import get_current_user, rate_limit_dependency, require_role
 from app.core.config import settings
 from datetime import datetime
 from app.services.ratelimiter import rate_limiter
-from typing import List
+from typing import Any, List
 
 router = APIRouter(prefix="/session")
+
+
+def _serialize_user_response(session_data: Any) -> UserResponse:
+    if isinstance(session_data, dict):
+        return UserResponse(
+            uuid=session_data.get("uuid"),
+            email=session_data.get("email"),
+            full_name=session_data.get("full_name"),
+            role=session_data.get("role", UserRole.VISITOR),
+            coords=session_data.get("coords", [0.0, 0.0]),
+        )
+
+    return UserResponse(
+        uuid=session_data.uuid,
+        email=session_data.email,
+        full_name=session_data.full_name,
+        role=session_data.role,
+        coords=session_data.coords,
+    )
 
 @router.post("/login", response_model=dict)
 async def login(
     response: Response,
     request: Request,
-    user_login: UserLogin
 ):
+    client_ip = request.client.host if request.client else "unknown"
     await rate_limiter.check_rate_limit(
-        f"login:{user_login.email}", 
-        "login", 
+        f"guest_login:{client_ip}",
+        "login",
         UserRole.VISITOR
     )
-    
-    auth = get_auth_service()   # <-- get instance
-    user = await auth.authenticate_user(
-        user_login.email, 
-        user_login.password
-    )
-    if not user:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect email or password",
-        )
-    
-    client_ip = request.client.host
-    coords = user.get("coords", [0.0, 0.0])
-    
+
+    auth = get_auth_service()
+    user = await auth.create_guest_user(client_ip, [0.0, 0.0])
+
     session_id, session_data = await auth.create_session(
-        user, 
-        client_ip, 
-        coords
+        user,
+        client_ip,
+        user.get("coords", [0.0, 0.0])
     )
-    
+
     response.set_cookie(
         key="session_id",
         value=session_id,
@@ -51,76 +59,18 @@ async def login(
         samesite="none",
         path="/"
     )
-    
+
     return {
-        "message": "Login successful",
-        "user": UserResponse(
-            uuid=session_data.uuid,
-            email=session_data.email,
-            full_name=session_data.full_name,
-            role=session_data.role,
-            coords=session_data.coords
-        )
+        "message": "Guest login successful",
+        "user": _serialize_user_response(session_data)
     }
 
 @router.post("/register", response_model=dict)
-async def register(
-    response: Response,
-    request: Request,
-    user_register: UserRegister
-):
-    await rate_limiter.check_rate_limit(
-        f"register:{user_register.email}", 
-        "register", 
-        UserRole.VISITOR
+async def register():
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="Registration is disabled. Please use guest login instead."
     )
-    
-    auth = get_auth_service()
-    existing_user = await auth.get_user_by_email(user_register.email)
-    if existing_user:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="User with this email already exists"
-        )
-    
-    user_data = user_register.dict()
-    user_data["username"] = user_register.email.split('@')[0]
-    
-    try:
-        new_user = await auth.register_user(user_data)
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(e)
-        )
-    
-    client_ip = request.client.host
-    session_id, session_data = await auth.create_session(
-        new_user, 
-        client_ip, 
-        [0.0, 0.0]
-    )
-    
-    response.set_cookie(
-        key="session_id",
-        value=session_id,
-        max_age=3600,
-        httponly=True,
-        secure=True,
-        samesite="none",
-        path="/"
-    )
-    
-    return {
-        "message": "Registration successful",
-        "user": UserResponse(
-            uuid=session_data.uuid,
-            email=session_data.email,
-            full_name=session_data.full_name,
-            role=session_data.role,
-            coords=session_data.coords
-        )
-    }
 
 @router.post("/logout")
 async def logout(
