@@ -1,10 +1,11 @@
 from fastapi import APIRouter, HTTPException, Response
 import qrcode
 import io
-
+import os 
+from dotenv import load_dotenv
 from app.schemas.QR import QRCreate
 from app.services.qr import get_qr_service
-
+load_dotenv()
 router = APIRouter(prefix="/qr", tags=["QR"])
 
 
@@ -73,7 +74,7 @@ def regenerate_qr(qr_id: str):
 def generate_qr(location_id: str):
 
     url = (
-        f"http://localhost:3000/"
+        f"{os.getenv("FRONTEND_URL")}/"
         f"dashboard?source={location_id}"
     )
 
