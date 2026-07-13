@@ -46,11 +46,14 @@ export function AuthProvider({ children }) {
 
   const checkAuth = async () => {
     try {
-      // 👇 Removed '/api/v1'
       const response = await api.get('/session/me');
       setUser(response.data);
     } catch (error) {
-      setUser(null);
+      if (error?.response?.status === 401) {
+        setUser(null);
+      } else {
+        setUser(null);
+      }
     } finally {
       setIsLoading(false);
     }
