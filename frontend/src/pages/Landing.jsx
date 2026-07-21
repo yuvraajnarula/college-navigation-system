@@ -10,7 +10,7 @@ function LandingContent() {
   const { user, loading } = useAuth();
   const { theme, toggle } = useTheme();
   const { login } = useAuth();
-    const [loading, setLoading] = useState(false);
+    const [loading_, setLoading] = useState(false);
 
   async function handleGuestLogin() {
     setLoading(true);
@@ -122,7 +122,7 @@ function LandingContent() {
           className="cu-btn-ghost"
           style={{ width: "100%" }}
           onClick={handleGuestLogin}
-          disabled={loading}
+          disabled={loading_}
         >
           Continue as guest
         </button>
