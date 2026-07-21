@@ -39,12 +39,39 @@ export default function SearchModal({ isOpen, qrSource, onClose, onNavigate }) {
     }
   };
 
-  const filteredFrom = locations.filter(
-    (l) => l.name.toLowerCase().includes(from.toLowerCase()) && l.name !== from,
-  );
-  const filteredTo = locations.filter(
-    (l) => l.name.toLowerCase().includes(to.toLowerCase()) && l.name !== to,
-  );
+  const normalizeSearchText = (value) => (value || "").trim().toLowerCase();
+
+  const getRankedMatches = (query, list) => {
+    const normalizedQuery = normalizeSearchText(query);
+    if (!normalizedQuery) return [];
+
+    return list
+      .filter((item) => item.name && item.name !== query)
+      .map((item) => {
+        const name = normalizeSearchText(item.name);
+        let score = 0;
+
+        if (!name) return { ...item, score: 0 };
+        if (name === normalizedQuery) score = 1;
+        else if (name.startsWith(normalizedQuery) || normalizedQuery.startsWith(name)) score = 0.95;
+        else if (normalizedQuery.includes(name) || name.includes(normalizedQuery)) score = 0.85;
+        else {
+          const queryTokens = normalizedQuery.split(/\s+/).filter(Boolean);
+          const nameTokens = name.split(/\s+/).filter(Boolean);
+          const overlap = queryTokens.filter((token) => nameTokens.some((nameToken) => nameToken.startsWith(token) || token.startsWith(nameToken))).length;
+          const prefixBonus = queryTokens.filter((token) => nameTokens.some((nameToken) => nameToken.startsWith(token))).length;
+          score = 0.3 + (0.2 * Math.min(overlap, 3)) + (0.1 * Math.min(prefixBonus, 2));
+        }
+
+        return { ...item, score };
+      })
+      .filter((item) => item.score > 0.25)
+      .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
+      .slice(0, 6);
+  };
+
+  const filteredFrom = getRankedMatches(from, locations);
+  const filteredTo = getRankedMatches(to, locations);
 
   const handleNavigate = () => {
     if (!from || !to) {

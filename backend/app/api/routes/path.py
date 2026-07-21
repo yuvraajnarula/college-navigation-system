@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from typing import List, Optional
 import csv
 import os
+import re
 import threading
 from app.services.routing_engine import get_routing_engine
 from app.api.graph import (
@@ -20,6 +21,38 @@ OFF_ROUTE_THRESHOLD_METERS = 20
 
 def normalize_location_name(name: str) -> str:
     return " ".join(name.lower().strip().split())
+
+
+def _tokenize_location_name(name: str) -> List[str]:
+    return [token for token in re.split(r"[^a-z0-9]+", normalize_location_name(name)) if token]
+
+
+def _score_location_match(query: str, name: str) -> float:
+    normalized_query = normalize_location_name(query)
+    normalized_name = normalize_location_name(name)
+
+    if not normalized_query or not normalized_name:
+        return 0.0
+    if normalized_name == normalized_query:
+        return 1.0
+    if normalized_name.startswith(normalized_query) or normalized_query.startswith(normalized_name):
+        return 0.95
+    if normalized_query in normalized_name or normalized_name in normalized_query:
+        return 0.85
+
+    query_tokens = _tokenize_location_name(normalized_query)
+    name_tokens = _tokenize_location_name(normalized_name)
+    if not query_tokens:
+        return 0.0
+
+    overlap = sum(
+        1
+        for token in query_tokens
+        if any(token.startswith(other) or other.startswith(token) for other in name_tokens)
+    )
+    prefix_bonus = sum(1 for token in query_tokens if any(other.startswith(token) for other in name_tokens))
+    score = 0.3 + (0.2 * min(overlap, 3)) + (0.1 * min(prefix_bonus, 2))
+    return round(min(score, 0.9), 3)
 
 
 def resolve_location_name(input_name: str, graph_nodes):
@@ -329,20 +362,33 @@ async def search_location(name: str):
     try:
 
         points, lines = await parse_csv_file()
+        normalized_query = normalize_location_name(name)
+
+        if not normalized_query:
+            return {"points": [], "lines": []}
+
+        ranked_points = [
+            (point, _score_location_match(normalized_query, point.name))
+            for point in points
+        ]
+        ranked_lines = [
+            (line, _score_location_match(normalized_query, line.name))
+            for line in lines
+        ]
 
         found_points = [
-            point for point in points
-            if name.lower() in point.name.lower()
+            point for point, score in ranked_points if score > 0.0
+        ]
+        found_lines = [
+            line for line, score in ranked_lines if score > 0.0
         ]
 
-        found_lines = [
-            line for line in lines
-            if name.lower() in line.name.lower()
-        ]
+        found_points.sort(key=lambda point: _score_location_match(normalized_query, point.name), reverse=True)
+        found_lines.sort(key=lambda line: _score_location_match(normalized_query, line.name), reverse=True)
 
         return {
-            "points": found_points,
-            "lines": found_lines
+            "points": found_points[:8],
+            "lines": found_lines[:8]
         }
 
     except HTTPException:

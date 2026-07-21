@@ -24,7 +24,9 @@ class EventService:
                 start_time,
                 end_time,
                 attendees,
-                created_at
+                created_at,
+                event_poc,
+                event_poc_contact
             FROM events
             ORDER BY start_time ASC
         """).fetchall()
@@ -53,7 +55,9 @@ class EventService:
                 "end_time": row[6],
                 "status": status,
                 "attendees": row[7],
-                "created_at": row[8]
+                "created_at": row[8],
+                "event_poc": row[9],
+                "event_poc_contact": row[10]
             })
 
         return events
@@ -69,9 +73,11 @@ class EventService:
                 location,
                 category,
                 start_time,
-                end_time
+                end_time,
+                event_poc,
+                event_poc_contact
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             event_id,
             event_data.title,
@@ -79,7 +85,9 @@ class EventService:
             event_data.location,
             event_data.category,
             event_data.start_time,
-            event_data.end_time
+            event_data.end_time,
+            event_data.event_poc,
+            event_data.event_poc_contact
         ))
 
         self.db.log_activity(
@@ -118,7 +126,9 @@ class EventService:
                 location = ?,
                 category = ?,
                 start_time = ?,
-                end_time = ?
+                end_time = ?,
+                event_poc = ?,
+                event_poc_contact = ?
             WHERE id = ?
         """, (
             event_data.title,
@@ -127,6 +137,8 @@ class EventService:
             event_data.category,
             event_data.start_time,
             event_data.end_time,
+            event_data.event_poc,
+            event_data.event_poc_contact,
             event_id
         ))
 

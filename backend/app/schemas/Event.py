@@ -10,6 +10,8 @@ class EventCreate(BaseModel):
     category: Optional[str] = None
     start_time: datetime
     end_time: datetime
+    event_poc: Optional[str] = None
+    event_poc_contact: Optional[str] = None
 
 
 class EventResponse(BaseModel):
@@ -20,6 +22,8 @@ class EventResponse(BaseModel):
     category: Optional[str]
     start_time: datetime
     end_time: datetime
+    event_poc: Optional[str] = None
+    event_poc_contact: Optional[str] = None
     status: str
     attendees: int
     created_at: datetime

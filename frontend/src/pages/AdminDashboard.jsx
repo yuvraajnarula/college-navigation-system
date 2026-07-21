@@ -1270,7 +1270,7 @@ const DeleteEventModal = ({ open, event, onClose, onConfirm, t }) => {
 };
 
 const CreateEventModal = ({ open, onClose, t, onCreate, eventToEdit, locations }) => {
-  const [form, setForm] = useState({ title: "", desc: "", location: "", category: "Cultural", start: "", end: "" });
+  const [form, setForm] = useState({ title: "", desc: "", location: "", category: "Cultural", start: "", end: "", poc: "", pocContact: "" });
   const [dateError, setDateError] = useState("");
 
   useEffect(() => {
@@ -1282,6 +1282,8 @@ const CreateEventModal = ({ open, onClose, t, onCreate, eventToEdit, locations }
         category: eventToEdit.category || "Cultural",
         start: eventToEdit.start_time?.split("T")[0] || "",
         end: eventToEdit.end_time?.split("T")[0] || "",
+        poc: eventToEdit.event_poc || "",
+        pocContact: eventToEdit.event_poc_contact || "",
       });
     }
   }, [eventToEdit]);
@@ -1308,6 +1310,8 @@ const CreateEventModal = ({ open, onClose, t, onCreate, eventToEdit, locations }
           category: form.category,
           start_time: form.start,
           end_time: form.end,
+          event_poc: form.poc,
+          event_poc_contact: form.pocContact,
         }),
       });
 
@@ -1363,6 +1367,10 @@ const CreateEventModal = ({ open, onClose, t, onCreate, eventToEdit, locations }
             </option>
           ))}
         </select>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 16 }}>
+        <Input t={t} label="Event POC" placeholder="e.g. Jane Doe" value={form.poc} onChange={set("poc")} />
+        <Input t={t} label="POC Contact" placeholder="e.g. +91 98765 43210" value={form.pocContact} onChange={set("pocContact")} />
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
         <Input

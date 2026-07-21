@@ -72,9 +72,20 @@ def create_schema(conn):
             end_time TIMESTAMP,
             status VARCHAR DEFAULT 'upcoming',
             attendees INTEGER DEFAULT 0,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            event_poc VARCHAR,
+            event_poc_contact VARCHAR
         )
     """)
+
+    for statement in [
+        "ALTER TABLE events ADD COLUMN event_poc VARCHAR",
+        "ALTER TABLE events ADD COLUMN event_poc_contact VARCHAR",
+    ]:
+        try:
+            conn.execute(statement)
+        except Exception:
+            pass
 
     conn.execute("""
         CREATE TABLE IF NOT EXISTS qr_codes (
