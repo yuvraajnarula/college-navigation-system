@@ -9,7 +9,30 @@ function LandingContent() {
   const navigate = useNavigate();
   const { user, loading } = useAuth();
   const { theme, toggle } = useTheme();
+  const { login } = useAuth();
+    const [loading, setLoading] = useState(false);
 
+  async function handleGuestLogin() {
+    setLoading(true);
+    setError("");
+
+    try {
+      const response = await login();
+
+      if (response.user.role === "admin") {
+        navigate("/admin");
+      } else {
+        navigate("/dashboard");
+      }
+    } catch (err) {
+      setError(
+        err.response?.data?.detail ||
+          "Unable to start guest session. Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
   useEffect(() => {
     if (!loading && user) navigate("/dashboard");
   }, [loading, user, navigate]);
@@ -77,6 +100,7 @@ function LandingContent() {
         }}>
           Find classrooms, facilities, and shortcuts instantly.
         </p>
+        {error && <p className="cu-error">{error}</p>}
 
         {/* Stats row */}
         <div style={{ display: "flex", gap: "1.5rem", marginBottom: "3rem" }}>
@@ -88,7 +112,7 @@ function LandingContent() {
           ))}
         </div>
       </div>
-
+      
       {/* CTA */}
       <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
         <button className="cu-btn-primary" onClick={() => navigate("/login")}>
@@ -97,7 +121,8 @@ function LandingContent() {
         <button
           className="cu-btn-ghost"
           style={{ width: "100%" }}
-          onClick={() => navigate("/login")}
+          onClick={handleGuestLogin}
+          disabled={loading}
         >
           Continue as guest
         </button>
