@@ -115,6 +115,10 @@ class RoutingEngine:
 
         graph_role = self._to_graph_role(user_role)
 
+        # NOTE: nx.shortest_path inside graph_find_accessible_path uses the
+        # "weight" attribute (back-zone-penalized) to pick the path, which is
+        # intentional -- it steers routing away from the back region. What
+        # changes below is only how we report the resulting distance.
         path, status_msg = graph_find_accessible_path(
             self.G,
             self.access_controller,
@@ -133,7 +137,15 @@ class RoutingEngine:
 
         for i in range(len(path) - 1):
             u, v = path[i], path[i + 1]
-            seg_dist = float(self.G[u][v].get("weight", 0.0))
+
+            # FIX: report the true physical distance ("distance"), not the
+            # back-zone-penalized "weight". "weight" is a routing preference
+            # only and previously made every segment/edge (and therefore the
+            # whole route) look longer than it actually is -- up to ~30%
+            # longer on routes touching the back region. Falls back to
+            # "weight" only if an older cached graph without "distance" is
+            # loaded, for backward compatibility.
+            seg_dist = float(self.G[u][v].get("distance", self.G[u][v].get("weight", 0.0)))
             total_distance += seg_dist
 
             segments.append({

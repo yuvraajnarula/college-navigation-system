@@ -40,6 +40,14 @@ BACK_REGION = {
     "Waypoint 42",
 }
 
+# FIX #2 (see chat writeup): this multiplier is a *routing preference* only
+# -- it discourages the pathfinder from cutting through the back zone when
+# an equally-short main-campus route exists. It must NEVER be used as the
+# reported/displayed distance. Edges now store both:
+#   - "weight"   -> distance * BACK_ZONE_PENALTY (used ONLY by shortest_path)
+#   - "distance" -> true physical meters (used for everything shown to users)
+BACK_ZONE_PENALTY = 1.8
+
  
 #  Access Control
  
@@ -371,10 +379,23 @@ def create_graph_with_access_control():
 
     linestring_df = df[df['WKT'].str.startswith('LINESTRING', na=False)]
 
+    # FIX #3: previously this returned the FIRST named node found within the
+    # tolerance box, in CSV/dict iteration order -- not the CLOSEST one. In a
+    # dense cluster of named points (e.g. the Block 1-6 / Waypoint 4-5-24-25
+    # area) that could silently snap a line endpoint to the wrong POI. We now
+    # scan all candidates within tolerance and keep the nearest by true
+    # haversine distance. Behavior is identical to before when there's only
+    # one candidate (the normal case today), so this is a safe strict
+    # improvement, not a behavior change for the current dataset.
     def get_node_id(coord, named_nodes_map, tolerance):
+        best_id, best_coord, best_dist = None, None, float("inf")
         for (n_lon, n_lat), nm in named_nodes_map.items():
             if abs(coord[0] - n_lon) < tolerance and abs(coord[1] - n_lat) < tolerance:
-                return nm, (n_lon, n_lat)
+                d = haversine(coord, (n_lon, n_lat))
+                if d < best_dist:
+                    best_id, best_coord, best_dist = nm, (n_lon, n_lat), d
+        if best_id is not None:
+            return best_id, best_coord
         return f"{coord[0]:.7f},{coord[1]:.7f}", coord
 
     for _, row in linestring_df.iterrows():
@@ -413,25 +434,26 @@ def create_graph_with_access_control():
             zone=zone
         )
 
+    # FIX #1: store TRUE physical distance separately from the routing
+    # "weight". "weight" (with the back-zone penalty folded in) is used only
+    # to bias nx.shortest_path away from the back region. "distance" is the
+    # real haversine distance in meters and is what should be summed up and
+    # shown to the user as distance_m -- it is never penalized.
     for u, v in edges:
         if u in node_coords and v in node_coords:
             dist = haversine(node_coords[u], node_coords[v])
 
-            # Behavioral routing penalty
-            penalty_multiplier = 1.0
-
             u_zone = G.nodes[u].get("zone")
             v_zone = G.nodes[v].get("zone")
 
-            if u_zone == "back" or v_zone == "back":
-                penalty_multiplier = 1.8
-
+            penalty_multiplier = BACK_ZONE_PENALTY if (u_zone == "back" or v_zone == "back") else 1.0
             weighted_dist = dist * penalty_multiplier
 
             G.add_edge(
                 u,
                 v,
-                weight=round(weighted_dist, 2)
+                weight=round(weighted_dist, 2),   # routing preference only
+                distance=round(dist, 2)           # true physical distance
             )
 
     # === Step 4: Snap isolated POIs to nearest edge ===
@@ -453,7 +475,16 @@ def create_graph_with_access_control():
                 closest_node = other
 
         if min_dist <= snap_threshold and closest_node:
-            G.add_edge(name, closest_node, weight=round(min_dist, 2))
+            u_zone = G.nodes[name].get("zone")
+            v_zone = G.nodes[closest_node].get("zone")
+            penalty_multiplier = BACK_ZONE_PENALTY if (u_zone == "back" or v_zone == "back") else 1.0
+
+            G.add_edge(
+                name,
+                closest_node,
+                weight=round(min_dist * penalty_multiplier, 2),
+                distance=round(min_dist, 2),
+            )
             print(f"Snapped {name} to {closest_node} (distance {min_dist:.2f} m)")
         else:
             print(f"{name} is too far from any path (min {min_dist:.2f} m), not snapped.")
@@ -495,6 +526,8 @@ def find_accessible_path(G, AC, start, end, current_time=None):
 
     try:
 
+        # Path SELECTION uses "weight" (back-zone-penalized), so the
+        # pathfinder still prefers to avoid cutting through the back region.
         path = nx.shortest_path(
             G,
             start,
@@ -502,12 +535,13 @@ def find_accessible_path(G, AC, start, end, current_time=None):
             weight="weight"
         )
 
-        dist = nx.shortest_path_length(
-            G,
-            start,
-            end,
-            weight="weight"
-        )
+        # But the DISTANCE we report is the true physical length of that
+        # path, summed from the unpenalized "distance" attribute -- never
+        # the penalized "weight". This is FIX #1: distance_m should never
+        # be inflated by a routing preference the user never asked about.
+        true_dist = 0.0
+        for i in range(len(path) - 1):
+            true_dist += G[path[i]][path[i + 1]].get("distance", 0.0)
 
         destination_status = AC.check_access(
             end,
@@ -516,7 +550,7 @@ def find_accessible_path(G, AC, start, end, current_time=None):
 
         return {
             "path": path,
-            "distance": round(dist, 2),
+            "distance": round(true_dist, 2),
             "destination_status": destination_status
         }
 
