@@ -1,11 +1,11 @@
 import axios from "axios";
 
 const API_BASE =
-  process.env.REACT_APP_API_URL || "/api/v1";
+  process.env.REACT_APP_API_URL || "http://localhost:8000/api/v1";
 
 const api = axios.create({
   baseURL: API_BASE,
-  withCredentials: true, 
+  withCredentials: true,
   headers: { "Content-Type": "application/json" },
 });
 
@@ -41,7 +41,7 @@ api.interceptors.request.use(
     }
     return config;
   },
-  (error) => Promise.reject(error)
+  (error) => Promise.reject(error),
 );
 
 // ---------- Response interceptor ----------
@@ -85,12 +85,17 @@ api.interceptors.response.use(
         try {
           console.log("Token expired, attempting refresh...");
           const refreshToken = tokenManager.getRefreshToken();
-          
+
           // 👇 DIAGNOSTIC LOG 👇
-          console.warn("🔍 DEBUG: Refresh token from localStorage is:", refreshToken);
+          console.warn(
+            "🔍 DEBUG: Refresh token from localStorage is:",
+            refreshToken,
+          );
 
           if (!refreshToken) {
-            console.error("🔍 DEBUG: No refresh token found in storage! Check your /session/login response.");
+            console.error(
+              "🔍 DEBUG: No refresh token found in storage! Check your /session/login response.",
+            );
           }
 
           // 👇 CATCH-ALL: Send it in EVERY possible way 👇
@@ -101,18 +106,24 @@ api.interceptors.response.use(
             // 1. In JSON body (try both common key names)
             payload.refresh_token = refreshToken;
             payload.refreshToken = refreshToken;
-            
+
             // 2. In Authorization header
             config.headers.Authorization = `Bearer ${refreshToken}`;
           }
-          
-          console.log("🔍 DEBUG: Sending to /session/refresh -> Payload:", payload, "Headers:", config.headers);
+
+          console.log(
+            "🔍 DEBUG: Sending to /session/refresh -> Payload:",
+            payload,
+            "Headers:",
+            config.headers,
+          );
 
           // The browser will automatically send HttpOnly cookies because of withCredentials: true
           const response = await api.post("/session/refresh", payload, config);
 
           const newAccessToken = response.data?.access_token;
-          const newRefreshToken = response.data?.refresh_token || response.data?.refreshToken;
+          const newRefreshToken =
+            response.data?.refresh_token || response.data?.refreshToken;
 
           if (newAccessToken) {
             tokenManager.setToken(newAccessToken);
@@ -129,10 +140,10 @@ api.interceptors.response.use(
         } catch (refreshError) {
           console.error("❌ Token refresh failed:", refreshError);
           isRefreshing = false;
-          
+
           onRefreshFailed(refreshError);
           tokenManager.clearAll();
-          
+
           if (typeof window !== "undefined") {
             window.dispatchEvent(new Event("auth:refresh-failed"));
           }
@@ -149,15 +160,23 @@ api.interceptors.response.use(
     }
 
     return Promise.reject(error);
-  }
+  },
 );
 
 // ---------- API Functions (Unchanged) ----------
-function health() { return api.get("/health").then((r) => r.data); }
-function getQR(locationId) { return api.get(`/qr/${encodeURIComponent(locationId)}`, { responseType: "blob" }).then((r) => r.data); }
+function health() {
+  return api.get("/health").then((r) => r.data);
+}
+function getQR(locationId) {
+  return api
+    .get(`/qr/${encodeURIComponent(locationId)}`, { responseType: "blob" })
+    .then((r) => r.data);
+}
 
 function login(payload) {
-  return api.post("/session/login", payload).then((r) => {
+  return api
+    .post("/session/login", payload)
+    .then((r) => {
       const data = r.data;
       if (data?.access_token) {
         tokenManager.setToken(data.access_token);
@@ -166,11 +185,17 @@ function login(payload) {
         console.log("Auth tokens stored");
       }
       return data;
-    }).catch((error) => { console.error("Login failed:", error.response?.data); throw error; });
+    })
+    .catch((error) => {
+      console.error("Login failed:", error.response?.data);
+      throw error;
+    });
 }
 
 function register(payload) {
-  return api.post("/session/register", payload).then((r) => {
+  return api
+    .post("/session/register", payload)
+    .then((r) => {
       const data = r.data;
       if (data?.access_token) {
         tokenManager.setToken(data.access_token);
@@ -178,25 +203,57 @@ function register(payload) {
         if (rt) tokenManager.setRefreshToken(rt);
       }
       return data;
-    }).catch((error) => { console.error("Registration failed:", error.response?.data); throw error; });
+    })
+    .catch((error) => {
+      console.error("Registration failed:", error.response?.data);
+      throw error;
+    });
 }
 
 function logout() {
-  return api.post("/session/logout").then((r) => {
-      tokenManager.clearAll(); return r.data;
-    }).catch((error) => { tokenManager.clearAll(); throw error; });
+  return api
+    .post("/session/logout")
+    .then((r) => {
+      tokenManager.clearAll();
+      return r.data;
+    })
+    .catch((error) => {
+      tokenManager.clearAll();
+      throw error;
+    });
 }
 
-function me() { return api.get("/session/me").then((r) => r.data).catch((error) => { throw error; }); }
-function updateLocation(coords) { return api.put("/session/location", coords).then((r) => r.data).catch((error) => { throw error; }); }
+function me() {
+  return api
+    .get("/session/me")
+    .then((r) => r.data)
+    .catch((error) => {
+      throw error;
+    });
+}
+function updateLocation(coords) {
+  return api
+    .put("/session/location", coords)
+    .then((r) => r.data)
+    .catch((error) => {
+      throw error;
+    });
+}
 
 async function findPath(from, to, role = "visitor") {
   try {
-    const response = await api.post("/locations/findPath", { start: from, end: to });
+    const response = await api.post("/locations/findPath", {
+      start: from,
+      end: to,
+    });
     return response.data;
   } catch (error) {
     if (error.response?.data) return error.response.data;
-    return { success: false, message: error.message || "Failed to find path", error: error.message };
+    return {
+      success: false,
+      message: error.message || "Failed to find path",
+      error: error.message,
+    };
   }
 }
 
@@ -204,17 +261,37 @@ async function liveLocationUpdate(payload) {
   try {
     const response = await api.post("/locations/live-location-update", payload);
     return response.data;
-  } catch (error) { throw error; }
+  } catch (error) {
+    throw error;
+  }
 }
 
-async function getNavigationTrend(days = 7) { return (await api.get(`/dashboard/analytics/navigation-trend?days=${days}`)).data; }
-async function getQrTrend(days = 7) { return (await api.get(`/dashboard/analytics/qr-trend?days=${days}`)).data; }
-async function getPopularDestinations(days = 7) { return (await api.get(`/dashboard/analytics/popular-destinations?days=${days}`)).data; }
-async function getTrafficDistribution(days = 7) { return (await api.get(`/dashboard/analytics/traffic-distribution?days=${days}`)).data; }
+async function getNavigationTrend(days = 7) {
+  return (await api.get(`/dashboard/analytics/navigation-trend?days=${days}`))
+    .data;
+}
+async function getQrTrend(days = 7) {
+  return (await api.get(`/dashboard/analytics/qr-trend?days=${days}`)).data;
+}
+async function getPopularDestinations(days = 7) {
+  return (
+    await api.get(`/dashboard/analytics/popular-destinations?days=${days}`)
+  ).data;
+}
+async function getTrafficDistribution(days = 7) {
+  return (
+    await api.get(`/dashboard/analytics/traffic-distribution?days=${days}`)
+  ).data;
+}
 
 // ---------- Exports ----------
 export default api;
-export { findPath, getQR, health, login, logout, me, register, updateLocation, liveLocationUpdate, getNavigationTrend, getQrTrend, getPopularDestinations, getTrafficDistribution, tokenManager };
+export {
+  findPath, getNavigationTrend, getPopularDestinations, getQR, getQrTrend, getTrafficDistribution, health, liveLocationUpdate, login,
+  logout,
+  me,
+  register, tokenManager, updateLocation
+};
 
 if (typeof window !== "undefined") {
   window.addEventListener("auth:refresh-failed", () => {

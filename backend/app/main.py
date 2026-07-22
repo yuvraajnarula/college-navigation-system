@@ -19,7 +19,7 @@ app = FastAPI(
 # ---------------- CORS FIX ----------------
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[os.getenv("FRONTEND")],
+    allow_origins=[os.getenv("FRONTEND"), "http://localhost:3000"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_origin_regex=r"https://college-navigation-system-.*\.vercel\.app",
