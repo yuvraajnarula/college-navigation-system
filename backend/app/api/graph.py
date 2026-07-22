@@ -692,3 +692,12 @@ def get_path(G, start, end):
                 open_set.put((f_score[neighbor], neighbor))
 
     return None
+
+
+if __name__ == "__main__":
+    test_graph, test_node_coords, test_access_controller = create_graph_with_access_control()
+    visualize_graph_with_access(test_graph, test_access_controller)
+    print(
+        f"Test graph created: {test_graph.number_of_nodes()} nodes, "
+        f"{test_graph.number_of_edges()} edges"
+    )
