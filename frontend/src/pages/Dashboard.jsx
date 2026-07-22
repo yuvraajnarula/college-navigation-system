@@ -610,11 +610,14 @@ function DashboardContent() {
               <div
                 key={ev.id}
                 className="cu-card"
-                onClick={() =>
+                onClick={() =>{
+                  console.log(`/navigation?destination=${encodeURIComponent(ev.location || '')}&eventPoc=${encodeURIComponent(ev.ev_poc || '')}&eventPocNo=${encodeURIComponent(ev.ev_poc_contact || '')}`)
+                                  
                   navigate(
                     `/navigation?destination=${encodeURIComponent(ev.location || '')}&eventPoc=${encodeURIComponent(ev.ev_poc || '')}&eventPocNo=${encodeURIComponent(ev.ev_poc_contact || '')}`
                   )
-                }
+
+                }}
                 style={{
                   display: "flex",
                   justifyContent: "space-between",
