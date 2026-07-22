@@ -610,13 +610,18 @@ function DashboardContent() {
               <div
                 key={ev.id}
                 className="cu-card"
-                onClick={() =>{
-                  console.log(`/navigation?destination=${encodeURIComponent(ev.location || '')}&eventPoc=${encodeURIComponent(ev.ev_poc || '')}&eventPocNo=${encodeURIComponent(ev.ev_poc_contact || '')}`)
-                  console.log(ev['ev_poc'], ev['ev_poc_contact'])       
+                onClick={() => {
+                  // NOTE: field names must match the API's event schema
+                  // (event_poc / event_poc_contact), not ev_poc / ev_poc_contact.
                   navigate(
-                    `/navigation?destination=${encodeURIComponent(ev.location || '')}&eventPoc=${encodeURIComponent(ev.ev_poc || '')}&eventPocNo=${encodeURIComponent(ev.ev_poc_contact || '')}`
-                  )
-
+                    `/navigation?destination=${encodeURIComponent(
+                      ev.location || ""
+                    )}&eventPoc=${encodeURIComponent(
+                      ev.event_poc || ""
+                    )}&eventPocNo=${encodeURIComponent(
+                      ev.event_poc_contact || ""
+                    )}`
+                  );
                 }}
                 style={{
                   display: "flex",

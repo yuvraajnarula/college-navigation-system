@@ -59,8 +59,11 @@ function NavigationPage() {
   const queryParams = new URLSearchParams(location.search);
   const qrSource = queryParams.get("source");
   const quickDestination = queryParams.get("destination");
-  const eventPoc = queryParams.get('event_poc');
-  const eventPocNo = queryParams.get('event_poc_contact');
+  // NOTE: Dashboard.js sends these as camelCase query params
+  // (eventPoc / eventPocNo), so read the same keys here. Default to
+  // empty string (not null) so `.length` checks below never crash.
+  const eventPoc = queryParams.get("eventPoc") || "";
+  const eventPocNo = queryParams.get("eventPocNo") || "";
   const [from, setFrom] = useState(qrSource || state?.from || null);
   const to = quickDestination || state?.to;
 
@@ -957,30 +960,32 @@ function NavigationPage() {
             {eventPoc.length > 0 && eventPocNo.length >= 10 && (
               <>
                 <p
-              style={{
-                color: "var(--text-2)",
-                marginBottom: "1.5rem",
-              }}
-            >
-              You can contact <b>{eventPoc}</b>
-            </p>
-            <a
-              href={
-                `telno:${eventPocNo}`
-              }
-              style={{
-                width: "100%",
-                padding: "0.9rem",
-                borderRadius: "12px",
-                border: "none",
-                background: "var(--accent)",
-                color: "#fff",
-                fontWeight: 600,
-                cursor: "pointer",
-              }}
-            >
-              Call `${eventPocNo}`
-            </a>
+                  style={{
+                    color: "var(--text-2)",
+                    marginBottom: "1.5rem",
+                  }}
+                >
+                  You can contact <b>{eventPoc}</b>
+                </p>
+                <a
+                  href={`tel:${eventPocNo}`}
+                  style={{
+                    display: "block",
+                    width: "100%",
+                    padding: "0.9rem",
+                    borderRadius: "12px",
+                    border: "none",
+                    background: "var(--accent)",
+                    color: "#fff",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                    textDecoration: "none",
+                    marginBottom: "0.75rem",
+                    boxSizing: "border-box",
+                  }}
+                >
+                  Call {eventPocNo}
+                </a>
               </>
             )}
             <button
