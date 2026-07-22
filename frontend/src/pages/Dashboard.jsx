@@ -52,7 +52,7 @@ function DashboardContent() {
 
   const navigate = useNavigate();
   const location = useLocation();
-
+  const [activeTab, setActiveTab] = useState("all");
   const queryParams = new URLSearchParams(location.search);
   const qrSource = queryParams.get("source");
   const qrId = queryParams.get("qr_id");
@@ -589,87 +589,149 @@ function DashboardContent() {
 
       {/* ── Events ── */}
       <div>
-        <p
+  {/* Tab Controls */}
+  <div
+    style={{
+      display: "flex",
+      gap: "0.5rem",
+      marginBottom: "1rem",
+      borderBottom: "1px solid var(--border-color, #e5e7eb)",
+      paddingBottom: "0.5rem",
+    }}
+  >
+    {[
+      { key: "all", label: "All" },
+      { key: "live", label: "Live" },
+      { key: "upcoming", label: "Upcoming" },
+    ].map((tab) => (
+      <button
+        key={tab.key}
+        onClick={() => setActiveTab(tab.key)}
+        style={{
+          padding: "0.4rem 0.85rem",
+          fontSize: "0.8125rem",
+          fontWeight: 600,
+          borderRadius: "var(--r-full, 9999px)",
+          border: "none",
+          cursor: "pointer",
+          transition: "all 0.2s ease",
+          background:
+            activeTab === tab.key
+              ? "var(--text-1, #111)"
+              : "transparent",
+          color:
+            activeTab === tab.key
+              ? "#ffffff"
+              : "var(--text-3, #666)",
+        }}
+      >
+        {tab.label}
+      </button>
+    ))}
+  </div>
+
+  <p
+    style={{
+      fontSize: "0.8125rem",
+      fontWeight: 600,
+      color: "var(--text-3)",
+      letterSpacing: "0.05em",
+      textTransform: "uppercase",
+      marginBottom: "0.875rem",
+    }}
+  >
+    Happening today
+  </p>
+
+  <div style={{ display: "flex", flexDirection: "column", gap: "0.625rem" }}>
+    {events
+      .filter((ev) => {
+        if (ev.status === "ended") return false;
+        if (activeTab === "live") return ev.status === "live";
+        if (activeTab === "upcoming") return ev.status === "upcoming";
+        return true; // "all" option
+      })
+      .map((ev) => (
+        <div
+          key={ev.id}
+          className="cu-card"
+          onClick={() => {
+            navigate(
+              `/navigation?destination=${encodeURIComponent(
+                ev.location || ""
+              )}&eventPoc=${encodeURIComponent(
+                ev.event_poc || ""
+              )}&eventPocNo=${encodeURIComponent(
+                ev.event_poc_contact || ""
+              )}`
+            );
+          }}
           style={{
-            fontSize: "0.8125rem",
-            fontWeight: 600,
-            color: "var(--text-3)",
-            letterSpacing: "0.05em",
-            textTransform: "uppercase",
-            marginBottom: "0.875rem",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "flex-start",
+            cursor: "pointer",
           }}
         >
-          Happening today
-        </p>
-        <div
-          style={{ display: "flex", flexDirection: "column", gap: "0.625rem" }}
-        >
-          {events
-            .filter((ev) => ev.status !== "ended")
-            .map((ev) => (
-              <div
-                key={ev.id}
-                className="cu-card"
-                onClick={() => {
-                  // NOTE: field names must match the API's event schema
-                  // (event_poc / event_poc_contact), not ev_poc / ev_poc_contact.
-                  navigate(
-                    `/navigation?destination=${encodeURIComponent(
-                      ev.location || ""
-                    )}&eventPoc=${encodeURIComponent(
-                      ev.event_poc || ""
-                    )}&eventPocNo=${encodeURIComponent(
-                      ev.event_poc_contact || ""
-                    )}`
-                  );
-                }}
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "flex-start",
-                  cursor: "pointer",
-                }}
-              >
-                <div>
-                  <p
-                    style={{
-                      fontWeight: 600,
-                      fontSize: "0.9375rem",
-                      color: "var(--text-1)",
-                      marginBottom: "0.25rem",
-                    }}
-                  >
-                    {ev.title}
-                  </p>
-                  <p style={{ fontSize: "0.8125rem", color: "var(--text-3)" }}>
-                    {ev.location} ·{" "}
-                    {new Date(ev.start_time).toLocaleDateString("en-IN")}
-                  </p>
-                </div>
-                <span
-                  style={{
-                    fontSize: "0.6875rem",
-                    fontWeight: 600,
-                    padding: "0.2rem 0.625rem",
-                    borderRadius: "var(--r-full)",
-                    background:
-                      ev.status === "live" ? "#EAFAF1" : "var(--badge-bg)",
-                    color:
-                      ev.status === "live" ? "#1A7A43" : "var(--badge-text)",
-                    flexShrink: 0,
-                    marginLeft: "0.5rem",
-                  }}
-                >
-                  {ev.status === "live"
-                    ? "Live"
-                    : ev.status === "upcoming"
-                    ? "Upcoming"
-                    : "Ended"}
-                </span>
-              </div>
-            ))}
+          <div>
+            <p
+              style={{
+                fontWeight: 600,
+                fontSize: "0.9375rem",
+                color: "var(--text-1)",
+                marginBottom: "0.25rem",
+              }}
+            >
+              {ev.title}
+            </p>
+            <p style={{ fontSize: "0.8125rem", color: "var(--text-3)" }}>
+              {ev.location} ·{" "}
+              {new Date(ev.start_time).toLocaleDateString("en-IN")}
+            </p>
+          </div>
+          <span
+            style={{
+              fontSize: "0.6875rem",
+              fontWeight: 600,
+              padding: "0.2rem 0.625rem",
+              borderRadius: "var(--r-full)",
+              background:
+                ev.status === "live" ? "#EAFAF1" : "var(--badge-bg)",
+              color:
+                ev.status === "live" ? "#1A7A43" : "var(--badge-text)",
+              flexShrink: 0,
+              marginLeft: "0.5rem",
+            }}
+          >
+            {ev.status === "live"
+              ? "Live"
+              : ev.status === "upcoming"
+              ? "Upcoming"
+              : "Ended"}
+          </span>
         </div>
-      </div>
+      ))}
+
+    {/* Fallback when no events match the active filter */}
+    {events.filter((ev) => {
+      if (ev.status === "ended") return false;
+      if (activeTab === "live") return ev.status === "live";
+      if (activeTab === "upcoming") return ev.status === "upcoming";
+      return true;
+    }).length === 0 && (
+      <p
+        style={{
+          fontSize: "0.8125rem",
+          color: "var(--text-3)",
+          textAlign: "center",
+          padding: "1rem 0",
+        }}
+      >
+        No {activeTab} events right now.
+      </p>
+    )}
+  </div>
+</div>
 
       <SearchModal
         isOpen={openSearch}
