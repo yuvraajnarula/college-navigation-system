@@ -55,11 +55,12 @@ function NavigationPage() {
   const lastCameraUpdateRef = useRef(0);
   const initialFitDoneRef = useRef(false);
   const latestPathRef = useRef(null);
-
+  
   const queryParams = new URLSearchParams(location.search);
   const qrSource = queryParams.get("source");
   const quickDestination = queryParams.get("destination");
-
+  const eventPoc = queryParams.get('event_poc');
+  const eventPocNo = queryParams.get('event_poc_contact');
   const [from, setFrom] = useState(qrSource || state?.from || null);
   const to = quickDestination || state?.to;
 
@@ -953,7 +954,35 @@ function NavigationPage() {
             >
               You have arrived at <b>{to}</b>
             </p>
-
+            {eventPoc.length > 0 && eventPocNo.length >= 10 && (
+              <>
+                <p
+              style={{
+                color: "var(--text-2)",
+                marginBottom: "1.5rem",
+              }}
+            >
+              You can contact <b>{eventPoc}</b>
+            </p>
+            <a
+              href={
+                `telno:${eventPocNo}`
+              }
+              style={{
+                width: "100%",
+                padding: "0.9rem",
+                borderRadius: "12px",
+                border: "none",
+                background: "var(--accent)",
+                color: "#fff",
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              Call `${eventPocNo}`
+            </a>
+              </>
+            )}
             <button
               onClick={() => {
                 setShowArrivalModal(false);
