@@ -617,11 +617,11 @@ function DashboardContent() {
           transition: "all 0.2s ease",
           background:
             activeTab === tab.key
-              ? "var(--text-1, #111)"
+              ? "rgba(238, 238, 238, 0.5)"
               : "transparent",
           color:
             activeTab === tab.key
-              ? "#ffffff"
+              ? "#1A1D23"
               : "var(--text-3, #666)",
         }}
       >
