@@ -134,7 +134,7 @@ class DatabaseService:
     def create_user(self, user_data: Dict[str, Any]):
         user_uuid = str(uuid.uuid4())
 
-        self.conn.execute("""
+        self.execute("""
             INSERT INTO users
             (uuid, username, email, full_name, hashed_password, role, campus_id, coords, is_active)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -153,12 +153,11 @@ class DatabaseService:
         return self.get_user_by_uuid(user_uuid)
 
     def update_user_coords(self, user_uuid: str, coords: List[float]):
-        with self.lock:
-            self.conn.execute("""
-                UPDATE users
-                SET coords = ?, updated_at = CURRENT_TIMESTAMP
-                WHERE uuid = ?
-            """, (coords, user_uuid))
+        self.execute("""
+            UPDATE users
+            SET coords = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE uuid = ?
+        """, (coords, user_uuid))
 
     def update_user_profile(self, user_uuid: str, update_data: Dict[str, Any]):
         allowed = ["username", "full_name", "campus_id", "coords"]
@@ -173,7 +172,7 @@ class DatabaseService:
         if fields:
             values.append(user_uuid)
             query = f"UPDATE users SET {', '.join(fields)}, updated_at = CURRENT_TIMESTAMP WHERE uuid = ?"
-            self.conn.execute(query, values)
+            self.execute(query, values)
 
     def get_all_users(self, limit: int = 100, offset: int = 0):
         results = self.fetchall("""
@@ -199,7 +198,7 @@ class DatabaseService:
         return users
 
     def deactivate_user(self, user_uuid: str):
-        self.conn.execute("""
+        self.execute("""
             UPDATE users
             SET is_active = FALSE, updated_at = CURRENT_TIMESTAMP
             WHERE uuid = ?
@@ -229,7 +228,7 @@ class DatabaseService:
         }
 
     def log_activity(self, user_uuid, action_type, description):
-        self.conn.execute("""
+        self.execute("""
             INSERT INTO activity_logs (
                 id,
                 user_uuid,
@@ -300,7 +299,7 @@ class DatabaseService:
         }
 
     def log_navigation(self, user_uuid, start_location, end_location):
-        self.conn.execute("""
+        self.execute("""
             INSERT INTO navigation_logs (
                 id,
                 user_uuid,
@@ -447,12 +446,23 @@ class DatabaseService:
             self.conn.close()
 
 
-# Global singleton – not initialised until get_db() is called
+# Global singleton – not initialised until get_db() is called.
+# _db_service_lock guards creation so concurrent callers (this app runs
+# DB calls inside run_in_threadpool) can never observe a DatabaseService
+# whose init_db() hasn't finished yet.
 _db_service = None
+_db_service_lock = threading.Lock()
 
 
 def get_db():
     """Returns a DatabaseService instance, initialising it on first call.
+
+    Thread-safe double-checked locking: the module-level _db_service is
+    only ever assigned AFTER init_db() has fully opened the connection.
+    Previously, the instance was assigned to _db_service before init_db()
+    ran, so a second thread calling get_db() concurrently during that
+    window could receive an instance whose self.conn was still None,
+    causing 'NoneType' object has no attribute 'execute' on first use.
 
     NOTE: init_db() only opens the connection now. Schema creation and
     default-user seeding live in migrate.py and are run once, manually,
@@ -460,6 +470,9 @@ def get_db():
     """
     global _db_service
     if _db_service is None:
-        _db_service = DatabaseService()
-        _db_service.init_db()
+        with _db_service_lock:
+            if _db_service is None:  # re-check inside the lock
+                svc = DatabaseService()
+                svc.init_db()
+                _db_service = svc  # only published once fully ready
     return _db_service
