@@ -17,6 +17,11 @@ class AuthService:
             self._db = get_db()
         return self._db
 
+    @property
+    def sessions(self):
+        # self.db.db is the underlying pymongo Database (see database_mongo.py)
+        return self.db.db.user_sessions
+
     async def authenticate_user(self, email: str, password: str) -> Optional[Dict]:
         def _work():
             user = self.db.get_user_by_email(email)
@@ -56,10 +61,13 @@ class AuthService:
         expires_at = datetime.utcnow() + timedelta(hours=1)
 
         def _work():
-            self.db.conn.execute("""
-                INSERT INTO user_sessions (session_id, user_uuid, ip_address, expires_at)
-                VALUES (?, ?, ?, ?)
-            """, (session_id, user["uuid"], ip, expires_at))
+            self.sessions.insert_one({
+                "session_id": session_id,
+                "user_uuid": user["uuid"],
+                "ip_address": ip,
+                "expires_at": expires_at,
+                "created_at": datetime.utcnow(),
+            })
 
             if coords and len(coords) == 2:
                 self.db.update_user_coords(user["uuid"], coords)
@@ -80,62 +88,74 @@ class AuthService:
 
     async def delete_session(self, session_id: str, user_uuid: str):
         await run_in_threadpool(
-            self.db.conn.execute,
-            "DELETE FROM user_sessions WHERE session_id = ?",
-            (session_id,)
+            self.sessions.delete_one,
+            {"session_id": session_id}
         )
 
     async def refresh_session(self, session_id: str) -> bool:
         def _work():
-            result = self.db.conn.execute("""
-                UPDATE user_sessions
-                SET expires_at = ?
-                WHERE session_id = ? AND expires_at > ?
-            """, (datetime.utcnow() + timedelta(hours=1), session_id, datetime.utcnow()))
-            return result.rowcount > 0
+            now = datetime.utcnow()
+            result = self.sessions.update_one(
+                {"session_id": session_id, "expires_at": {"$gt": now}},
+                {"$set": {"expires_at": now + timedelta(hours=1)}}
+            )
+            return result.modified_count > 0
 
         return await run_in_threadpool(_work)
 
     async def get_session_user(self, session_id: str) -> Optional[SessionUser]:
         def _work():
-            return self.db.fetchone("""
-                SELECT u.uuid, u.username, u.email, u.full_name, u.role, u.coords, s.ip_address, s.expires_at
-                FROM user_sessions s
-                JOIN users u ON s.user_uuid = u.uuid
-                WHERE s.session_id = ? AND s.expires_at > ?
-            """, (session_id, datetime.utcnow()))
+            now = datetime.utcnow()
+            pipeline = [
+                {"$match": {"session_id": session_id, "expires_at": {"$gt": now}}},
+                {
+                    "$lookup": {
+                        "from": "users",
+                        "localField": "user_uuid",
+                        "foreignField": "uuid",
+                        "as": "user",
+                    }
+                },
+                {"$unwind": "$user"},
+            ]
+            results = list(self.sessions.aggregate(pipeline))
+            return results[0] if results else None
 
         row = await run_in_threadpool(_work)
         if not row:
             return None
+
+        user = row["user"]
         return SessionUser(
-            uuid=row[0],
-            username=row[1],
-            email=row[2],
-            full_name=row[3],
-            role=UserRole(row[4]),
-            coords=row[5] or [0.0, 0.0],
-            ipAddress=row[6],
-            last_updated=row[7]
+            uuid=user["uuid"],
+            username=user["username"],
+            email=user["email"],
+            full_name=user["full_name"],
+            role=UserRole(user["role"]),
+            coords=user.get("coords") or [0.0, 0.0],
+            ipAddress=row.get("ip_address"),
+            # NOTE: preserved from the original DuckDB version — this was
+            # already set to the session's expires_at, not an actual
+            # "last updated" timestamp. Looks like a pre-existing naming
+            # mismatch, not something the migration introduced. Flagging
+            # in case you want it changed to session["created_at"] or a
+            # real update time instead.
+            last_updated=row.get("expires_at")
         )
 
     async def update_user_location(self, session_id: str, coords: list, ip: str) -> Optional[SessionUser]:
         def _work():
-            row = self.db.fetchone("""
-                SELECT u.uuid
-                FROM user_sessions s
-                JOIN users u ON s.user_uuid = u.uuid
-                WHERE s.session_id = ?
-            """, (session_id,))
-            if not row:
+            session = self.sessions.find_one(
+                {"session_id": session_id}, {"user_uuid": 1}
+            )
+            if not session:
                 return None
-            user_uuid = row[0]
+            user_uuid = session["user_uuid"]
             self.db.update_user_coords(user_uuid, coords)
-            self.db.conn.execute("""
-                UPDATE user_sessions
-                SET ip_address = ?
-                WHERE session_id = ?
-            """, (ip, session_id))
+            self.sessions.update_one(
+                {"session_id": session_id},
+                {"$set": {"ip_address": ip}}
+            )
             return user_uuid
 
         user_uuid = await run_in_threadpool(_work)
