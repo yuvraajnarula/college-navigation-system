@@ -18,14 +18,14 @@ os.environ.setdefault("HOME", "/tmp")
 class DatabaseService:
     def __init__(self, mongo_uri: str = None, db_name: str = None):
         """
-        mongo_uri defaults to the `mongodb_uri` env var.
+        mongo_uri defaults to the `DB_URI` env var.
         db_name defaults to the `mongodb_db` env var, or "campus_navigation".
         """
         if mongo_uri is None:
-            mongo_uri = os.getenv("mongodb_uri")
+            mongo_uri = os.getenv("DB_URI")
             if not mongo_uri:
                 raise RuntimeError(
-                    "The 'mongodb_uri' environment variable must be set."
+                    "The 'DB_URI' environment variable must be set."
                 )
         if db_name is None:
             db_name = os.getenv("mongodb_db", "campus_navigation")
