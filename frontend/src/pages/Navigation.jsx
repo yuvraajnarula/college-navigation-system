@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { findPath, liveLocationUpdate } from "../api";
 import MobileWrapper from "../components/MobileWrapper";
@@ -8,8 +8,6 @@ import { useTheme } from "../context/ThemeContext";
 import mapboxgl from "mapbox-gl/dist/mapbox-gl-csp";
 import 'mapbox-gl/dist/mapbox-gl.css';
 
-// 👇 ADD WORKER SETUP FOR CSP BUILD 👇
-// This prevents the "s is not defined" Webpack transpilation error
 mapboxgl.workerClass = class {
   constructor() {
     return new Worker(new URL('mapbox-gl/dist/mapbox-gl-csp-worker', import.meta.url));
@@ -30,6 +28,20 @@ function calculateBearing(lat1, lon1, lat2, lon2) {
       Math.cos(dLon);
   return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
 }
+
+function getDistanceFromLatLonInMeters(lat1, lon1, lat2, lon2) {
+  const R = 6371000; // Radius of the earth in m
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
 // ──────────────────────────────────────────────────────────────
 
 function NavigationPage() {
@@ -48,6 +60,11 @@ function NavigationPage() {
   const [showArrivalModal, setShowArrivalModal] = useState(false);
   const [mapError, setMapError] = useState(null);
   const [mapLoading, setMapLoading] = useState(true);
+  
+  // Voice Navigation State
+  const [isVoiceEnabled, setIsVoiceEnabled] = useState(true);
+  const [isSpeechSupported] = useState(typeof window !== "undefined" && 'speechSynthesis' in window);
+  const spokenInstructionsRef = useRef(new Set());
 
   const userMarkerRef = useRef(null);
   const startMarkerRef = useRef(null);
@@ -59,9 +76,6 @@ function NavigationPage() {
   const queryParams = new URLSearchParams(location.search);
   const qrSource = queryParams.get("source");
   const quickDestination = queryParams.get("destination");
-  // NOTE: Dashboard.js sends these as camelCase query params
-  // (eventPoc / eventPocNo), so read the same keys here. Default to
-  // empty string (not null) so `.length` checks below never crash.
   const eventPoc = queryParams.get("eventPoc") || "";
   const eventPocNo = queryParams.get("eventPocNo") || "";
   const [from, setFrom] = useState(qrSource || state?.from || null);
@@ -70,70 +84,102 @@ function NavigationPage() {
   const mapContainer = useRef(null);
   const mapRef = useRef(null);
 
-  // ── Instructions (unchanged) ──────────────────────────────
-  const instructions =
-    pathResult?.coordinates?.length >= 3
-      ? [
-          typeof from === "string" && from.includes(",")
-            ? "Start at your current location"
-            : `Start at ${from}`,
-          ...pathResult.coordinates
-            .slice(1, -1)
-            .map((_, i) => {
-              const prev = pathResult.coordinates[i];
-              const curr = pathResult.coordinates[i + 1];
-              const next = pathResult.coordinates[i + 2];
-              const nodeName = curr.id || "";
-              const b1 = calculateBearing(
-                prev.latitude,
-                prev.longitude,
-                curr.latitude,
-                curr.longitude
-              );
-              const b2 = calculateBearing(
-                curr.latitude,
-                curr.longitude,
-                next.latitude,
-                next.longitude
-              );
-              let diff = b2 - b1;
-              if (diff > 180) diff -= 360;
-              if (diff < -180) diff += 360;
-              const absAngle = Math.abs(diff);
-              const isMeaningfulLocation =
-                !nodeName.startsWith("Waypoint") &&
-                !/^\d+\.\d+,\d+\.\d+$/.test(nodeName);
-              if (absAngle < 35) return null;
-              if (absAngle < 70) {
-                return isMeaningfulLocation
-                  ? diff > 0
-                    ? `Slight right near ${nodeName}`
-                    : `Slight left near ${nodeName}`
-                  : diff > 0
-                  ? "Slight right"
-                  : "Slight left";
-              }
-              if (absAngle < 135) {
-                return isMeaningfulLocation
-                  ? diff > 0
-                    ? `Turn right near ${nodeName}`
-                    : `Turn left near ${nodeName}`
-                  : diff > 0
-                  ? "Turn right"
-                  : "Turn left";
-              }
-              return isMeaningfulLocation
-                ? diff > 0
-                  ? `Sharp right near ${nodeName}`
-                  : `Sharp left near ${nodeName}`
-                : diff > 0
-                ? "Sharp right"
-                : "Sharp left";
-            })
-            .filter(Boolean),
-          `Arrive at ${pathResult.path[pathResult.path.length - 1]}`,
-        ]
-      : [];
+  // ── Instructions & Voice Setup ──────────────────────────────
+  const { displayInstructions, voiceInstructions } = useMemo(() => {
+    if (!pathResult?.coordinates || pathResult.coordinates.length < 3) {
+      return { displayInstructions: [], voiceInstructions: [] };
+    }
+
+    const display = [];
+    const voice = [];
+
+    const startText =
+      typeof from === "string" && from.includes(",")
+        ? "Start at your current location"
+        : `Start at ${from}`;
+
+    display.push(startText);
+    voice.push({
+      text: `Navigation started. ${startText}`,
+      coord: pathResult.coordinates[0],
+      type: "start",
+    });
+
+    pathResult.coordinates.slice(1, -1).forEach((_, i) => {
+      const prev = pathResult.coordinates[i];
+      const curr = pathResult.coordinates[i + 1];
+      const next = pathResult.coordinates[i + 2];
+      const nodeName = curr.id || "";
+      const b1 = calculateBearing(
+        prev.latitude,
+        prev.longitude,
+        curr.latitude,
+        curr.longitude
+      );
+      const b2 = calculateBearing(
+        curr.latitude,
+        curr.longitude,
+        next.latitude,
+        next.longitude
+      );
+      let diff = b2 - b1;
+      if (diff > 180) diff -= 360;
+      if (diff < -180) diff += 360;
+      const absAngle = Math.abs(diff);
+      const isMeaningfulLocation =
+        !nodeName.startsWith("Waypoint") &&
+        !/^\d+\.\d+,\d+\.\d+$/.test(nodeName);
+
+      let text = null;
+      if (absAngle < 35) {
+        text = null;
+      } else if (absAngle < 70) {
+        text = isMeaningfulLocation
+          ? diff > 0
+            ? `Slight right near ${nodeName}`
+            : `Slight left near ${nodeName}`
+          : diff > 0
+          ? "Slight right"
+          : "Slight left";
+      } else if (absAngle < 135) {
+        text = isMeaningfulLocation
+          ? diff > 0
+            ? `Turn right near ${nodeName}`
+            : `Turn left near ${nodeName}`
+          : diff > 0
+          ? "Turn right"
+          : "Turn left";
+      } else {
+        text = isMeaningfulLocation
+          ? diff > 0
+            ? `Sharp right near ${nodeName}`
+            : `Sharp left near ${nodeName}`
+          : diff > 0
+          ? "Sharp right"
+          : "Sharp left";
+      }
+
+      if (text) {
+        display.push(text);
+        voice.push({ text, coord: curr, type: "turn" });
+      }
+    });
+
+    const arriveText = `Arrive at ${pathResult.path[pathResult.path.length - 1]}`;
+    display.push(arriveText);
+    voice.push({
+      text: arriveText,
+      coord: pathResult.coordinates[pathResult.coordinates.length - 1],
+      type: "arrive",
+    });
+
+    return { displayInstructions: display, voiceInstructions: voice };
+  }, [pathResult, from]);
+
+  // Reset spoken instructions queue when route updates
+  useEffect(() => {
+    spokenInstructionsRef.current.clear();
+  }, [pathResult]);
 
   // ── Auth guard ──────────────────────────────────────────────
   useEffect(() => {
@@ -189,6 +235,12 @@ function NavigationPage() {
 
   // ── Start navigation ────────────────────────────────────────
   const handleStartNavigation = async () => {
+    if (isVoiceEnabled && isSpeechSupported && window.speechSynthesis) {
+      const dummy = new SpeechSynthesisUtterance(" ");
+      dummy.volume = 0;
+      window.speechSynthesis.speak(dummy);
+    }
+
     if (!navigator.geolocation || !to) {
       setNavigationStarted(true);
       return;
@@ -250,6 +302,14 @@ function NavigationPage() {
           ) {
             setShowArrivalModal(true);
             setNavigationStarted(false);
+            
+            // 👇 Announce Arrival
+            if (isVoiceEnabled && window.speechSynthesis) {
+              window.speechSynthesis.cancel();
+              const utterance = new SpeechSynthesisUtterance(`You have arrived at ${to}`);
+              utterance.rate = 1.0;
+              window.speechSynthesis.speak(utterance);
+            }
             return;
           }
 
@@ -269,7 +329,7 @@ function NavigationPage() {
     );
 
     return () => navigator.geolocation.clearWatch(watchId);
-  }, [navigationStarted, to, pathResult]);
+  }, [navigationStarted, to, pathResult, isVoiceEnabled]);
 
   // ─── Map initialisation (UPDATED) ──────────────────────────────
   useEffect(() => {
@@ -280,7 +340,6 @@ function NavigationPage() {
       return;
     }
 
-    // 👇 1. ASSIGN TOKEN GLOBALLY 👇
     mapboxgl.accessToken = process.env.REACT_APP_MAPBOX_TOKEN;
 
     let map;
@@ -292,7 +351,6 @@ function NavigationPage() {
         zoom: 16,
       });
 
-      // 👇 2. ALL MAP METHODS INSIDE TRY BLOCK 👇
       map.addControl(
         new mapboxgl.NavigationControl({ showCompass: false }),
         "bottom-right"
@@ -332,8 +390,8 @@ function NavigationPage() {
 
     } catch (e) {
       console.error("Map constructor crashed:", e);
-      setMapError("Failed to initialize map. Please check your token.");
-      return; // 👈 3. RETURN EARLY TO PREVENT CRASHES
+      setMapError("Failed to initialize Map. Please check your token.");
+      return; 
     }
 
     return () => {
@@ -468,6 +526,40 @@ function NavigationPage() {
     }
   }, [liveLocation]);
 
+  // ─── Voice Navigation Logic ─────────────────────────────────
+  useEffect(() => {
+    if (!navigationStarted || !liveLocation || !isVoiceEnabled || voiceInstructions.length === 0) return;
+    if (!window.speechSynthesis) return;
+
+    const userLat = liveLocation.snapped_latitude;
+    const userLng = liveLocation.snapped_longitude;
+
+    voiceInstructions.forEach((instr, index) => {
+      if (spokenInstructionsRef.current.has(index)) return;
+
+      const dist = getDistanceFromLatLonInMeters(
+        userLat,
+        userLng,
+        instr.coord.latitude,
+        instr.coord.longitude
+      );
+
+      // Announce instruction when user is within 15 meters
+      if (dist <= 15) {
+        spokenInstructionsRef.current.add(index);
+        
+        // Cancel ongoing speech so new instruction is heard immediately
+        window.speechSynthesis.cancel();
+        
+        const utterance = new SpeechSynthesisUtterance(instr.text);
+        utterance.rate = 1.0;
+        utterance.pitch = 1.0;
+        utterance.volume = 1.0;
+        window.speechSynthesis.speak(utterance);
+      }
+    });
+  }, [liveLocation, voiceInstructions, navigationStarted, isVoiceEnabled]);
+
   // ─── Render ──────────────────────────────────────────────────
   return (
     <div className="cu-page" style={{ padding: "1.5rem 1.5rem 3rem" }}>
@@ -506,43 +598,77 @@ function NavigationPage() {
           </svg>
           Back
         </button>
-        <button
-          className="theme-toggle"
-          onClick={toggle}
-          aria-label="Toggle theme"
-        >
-          {theme === "light" ? (
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
+
+        <div style={{ display: "flex", gap: "0.75rem", alignItems: "center" }}>
+          {isSpeechSupported && (
+            <button
+              onClick={() => setIsVoiceEnabled(!isVoiceEnabled)}
+              aria-label="Toggle voice navigation"
+              style={{
+                background: "none",
+                border: "none",
+                cursor: "pointer",
+                color: isVoiceEnabled ? "#2563EB" : "var(--text-3)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                padding: "4px",
+              }}
             >
-              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-            </svg>
-          ) : (
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <circle cx="12" cy="12" r="5" />
-              <line x1="12" y1="1" x2="12" y2="3" />
-              <line x1="12" y1="21" x2="12" y2="23" />
-              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
-              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
-              <line x1="1" y1="12" x2="3" y2="12" />
-              <line x1="21" y1="12" x2="23" y2="12" />
-              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
-              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
-            </svg>
+              {isVoiceEnabled ? (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                </svg>
+              ) : (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                  <line x1="23" y1="9" x2="17" y2="15"></line>
+                  <line x1="17" y1="9" x2="23" y2="15"></line>
+                </svg>
+              )}
+            </button>
           )}
-        </button>
+
+          <button
+            className="theme-toggle"
+            onClick={toggle}
+            aria-label="Toggle theme"
+          >
+            {theme === "light" ? (
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+              </svg>
+            ) : (
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <circle cx="12" cy="12" r="5" />
+                <line x1="12" y1="1" x2="12" y2="3" />
+                <line x1="12" y1="21" x2="12" y2="23" />
+                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+                <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+                <line x1="1" y1="12" x2="3" y2="12" />
+                <line x1="21" y1="12" x2="23" y2="12" />
+                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+                <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+              </svg>
+            )}
+          </button>
+        </div>
       </div>
 
       {/* Route summary strip */}
@@ -724,6 +850,10 @@ function NavigationPage() {
                 userMarkerRef.current = null;
               }
               initialFitDoneRef.current = false;
+              
+              // Stop speaking and clear queue
+              spokenInstructionsRef.current.clear();
+              if (window.speechSynthesis) window.speechSynthesis.cancel();
             }}
             disabled={!navigationStarted}
             style={{
@@ -745,7 +875,7 @@ function NavigationPage() {
       )}
 
       {/* Waypoints */}
-      {pathResult?.success && pathResult.path?.length > 0 && (
+      {pathResult?.success && displayInstructions.length > 0 && (
         <div className="cu-card">
           <p
             style={{
@@ -768,7 +898,7 @@ function NavigationPage() {
               overflowY: "auto",
             }}
           >
-            {instructions.map((instruction, idx) => (
+            {displayInstructions.map((instruction, idx) => (
               <div
                 key={idx}
                 style={{
@@ -777,7 +907,7 @@ function NavigationPage() {
                   gap: "0.75rem",
                   padding: "0.625rem 0",
                   borderBottom:
-                    idx < instructions.length - 1
+                    idx < displayInstructions.length - 1
                       ? "1px solid var(--border)"
                       : "none",
                 }}
@@ -790,7 +920,7 @@ function NavigationPage() {
                     background:
                       idx === 0
                         ? "var(--accent)"
-                        : idx === instructions.length - 1
+                        : idx === displayInstructions.length - 1
                         ? "#E24B4A"
                         : "var(--bg-subtle)",
                     border: "1px solid var(--border)",
@@ -800,7 +930,7 @@ function NavigationPage() {
                     fontSize: "0.6875rem",
                     fontWeight: 600,
                     color:
-                      idx === 0 || idx === instructions.length - 1
+                      idx === 0 || idx === displayInstructions.length - 1
                         ? "#fff"
                         : "var(--text-3)",
                     flexShrink: 0,
