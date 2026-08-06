@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from app.db.connection import get_db
 
 
@@ -13,30 +13,26 @@ class EventService:
             self._db = get_db()
         return self._db
 
+    @property
+    def events(self):
+        # self.db.db is the underlying pymongo Database (see database_mongo.py)
+        return self.db.db.events
+
     def get_all_events(self):
-        results = self.db.conn.execute("""
-            SELECT
-                id,
-                title,
-                description,
-                location,
-                category,
-                start_time,
-                end_time,
-                attendees,
-                created_at,
-                event_poc,
-                event_poc_contact
-            FROM events
-            ORDER BY start_time ASC
-        """).fetchall()
+        cursor = self.events.find({}, {"_id": 0}).sort("start_time", 1)
 
         events = []
-        now = datetime.now()
+        now = datetime.now(timezone.utc)
 
-        for row in results:
-            start_time = datetime.fromisoformat(str(row[5]))
-            end_time = datetime.fromisoformat(str(row[6]))
+        for row in cursor:
+            start_time = row["start_time"]
+            end_time = row["end_time"]
+
+            # Guard against these being stored as strings from the migration
+            if isinstance(start_time, str):
+                start_time = datetime.fromisoformat(start_time)
+            if isinstance(end_time, str):
+                end_time = datetime.fromisoformat(end_time)
 
             if now < start_time:
                 status = "upcoming"
@@ -46,18 +42,18 @@ class EventService:
                 status = "ended"
 
             events.append({
-                "id": row[0],
-                "title": row[1],
-                "description": row[2],
-                "location": row[3],
-                "category": row[4],
-                "start_time": row[5],
-                "end_time": row[6],
+                "id": row["id"],
+                "title": row["title"],
+                "description": row.get("description"),
+                "location": row.get("location"),
+                "category": row.get("category"),
+                "start_time": row["start_time"],
+                "end_time": row["end_time"],
                 "status": status,
-                "attendees": row[7],
-                "created_at": row[8],
-                "event_poc": row[9],
-                "event_poc_contact": row[10]
+                "attendees": row.get("attendees"),
+                "created_at": row.get("created_at"),
+                "event_poc": row.get("event_poc"),
+                "event_poc_contact": row.get("event_poc_contact"),
             })
 
         return events
@@ -65,30 +61,18 @@ class EventService:
     def create_event(self, event_data):
         event_id = str(uuid.uuid4())
 
-        self.db.conn.execute("""
-            INSERT INTO events (
-                id,
-                title,
-                description,
-                location,
-                category,
-                start_time,
-                end_time,
-                event_poc,
-                event_poc_contact
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, (
-            event_id,
-            event_data.title,
-            event_data.description,
-            event_data.location,
-            event_data.category,
-            event_data.start_time,
-            event_data.end_time,
-            event_data.event_poc,
-            event_data.event_poc_contact
-        ))
+        self.events.insert_one({
+            "id": event_id,
+            "title": event_data.title,
+            "description": event_data.description,
+            "location": event_data.location,
+            "category": event_data.category,
+            "start_time": event_data.start_time,
+            "end_time": event_data.end_time,
+            "event_poc": event_data.event_poc,
+            "event_poc_contact": event_data.event_poc_contact,
+            "created_at": datetime.now(timezone.utc),
+        })
 
         self.db.log_activity(
             None,
@@ -98,49 +82,32 @@ class EventService:
         return event_id
 
     def delete_event(self, event_id: str):
-        event = self.db.conn.execute("""
-            SELECT title
-            FROM events
-            WHERE id = ?
-        """, (event_id,)).fetchone()
+        event = self.events.find_one({"id": event_id}, {"title": 1})
 
-        self.db.conn.execute("""
-            DELETE FROM events
-            WHERE id = ?
-        """, (event_id,))
+        self.events.delete_one({"id": event_id})
 
         if event:
             self.db.log_activity(
                 None,
                 "EVENT_DELETED",
-                f"Deleted event '{event[0]}'"
+                f"Deleted event '{event['title']}'"
             )
         return True
 
     def update_event(self, event_id: str, event_data):
-        self.db.conn.execute("""
-            UPDATE events
-            SET
-                title = ?,
-                description = ?,
-                location = ?,
-                category = ?,
-                start_time = ?,
-                end_time = ?,
-                event_poc = ?,
-                event_poc_contact = ?
-            WHERE id = ?
-        """, (
-            event_data.title,
-            event_data.description,
-            event_data.location,
-            event_data.category,
-            event_data.start_time,
-            event_data.end_time,
-            event_data.event_poc,
-            event_data.event_poc_contact,
-            event_id
-        ))
+        self.events.update_one(
+            {"id": event_id},
+            {"$set": {
+                "title": event_data.title,
+                "description": event_data.description,
+                "location": event_data.location,
+                "category": event_data.category,
+                "start_time": event_data.start_time,
+                "end_time": event_data.end_time,
+                "event_poc": event_data.event_poc,
+                "event_poc_contact": event_data.event_poc_contact,
+            }}
+        )
 
         self.db.log_activity(
             None,

@@ -16,6 +16,12 @@ class UserLogin(BaseModel):
     password: str
 
 class UserRegister(BaseModel):
+    # Added: create_user() does user_data["username"] unconditionally,
+    # but this field was missing here, so registration would KeyError
+    # on every call regardless of DB backend. If a router step derives
+    # the username elsewhere (e.g. from email) instead, remove this and
+    # tell me where — I'd rather you confirm than have me guess.
+    username: str
     email: str
     password: str
     full_name: str

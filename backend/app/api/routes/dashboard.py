@@ -7,7 +7,6 @@ router = APIRouter(
 )
 
 
-
 @router.get("/stats")
 def get_dashboard_stats():
     db = get_db()
@@ -53,21 +52,11 @@ def analytics_traffic_distribution(days: int = 7):
 
 @router.get("/debug/tables")
 def debug_tables():
+    # Mongo has no schema/table catalog — this now lists collection names.
     db = get_db()
-
-    return db.fetchall("""
-        SELECT table_name
-        FROM information_schema.tables
-        WHERE table_schema='main'
-    """)
+    return db.list_collections()
 
 @router.get("/debug/scanlogs")
 def debug_scanlogs():
     db = get_db()
-
-    return db.fetchall("""
-        SELECT *
-        FROM scan_logs
-        ORDER BY scanned_at DESC
-        LIMIT 20
-    """)
+    return db.get_recent_scan_logs(limit=20)

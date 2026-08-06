@@ -25,6 +25,8 @@ class EventResponse(BaseModel):
     event_poc: Optional[str] = None
     event_poc_contact: Optional[str] = None
     status: str
-    attendees: int
+    # Was required (`int`) but nothing ever writes this field on create —
+    # made optional with a default so get_all_events() stops failing
+    # validation on every existing/new event doc.
+    attendees: Optional[int] = 0
     created_at: datetime
-    

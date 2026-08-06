@@ -21,11 +21,15 @@ async def health():
     except Exception as e:
         redis_status = f"error: {str(e)}"
 
-    # Check DuckDB (fast, but keep it safe)
+    # Check MongoDB (fast, but keep it safe)
     try:
         db = get_db()
-        # If you have a .conn attribute, check it; otherwise just check truthiness
-        db_status = "connected" if db and getattr(db, "conn", None) is not None else "disconnected"
+        # MongoClient has no simple "is open" flag — actually ping the server.
+        if db and db.client is not None:
+            db.client.admin.command("ping")
+            db_status = "connected"
+        else:
+            db_status = "disconnected"
     except Exception as e:
         db_status = f"error: {str(e)}"
 
@@ -33,5 +37,5 @@ async def health():
     return {
         "status": overall,
         "redis": redis_status,
-        "duckdb": db_status
+        "mongodb": db_status
     }
