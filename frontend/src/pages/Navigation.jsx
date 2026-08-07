@@ -259,6 +259,7 @@ function NavigationPage() {
             to,
             role || "visitor"
           );
+          //console.log(route);
           if (!route.success) {
             setError(route.error || route.message);
             return;
