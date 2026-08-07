@@ -1,3 +1,4 @@
+from importlib.resources import path
 import os
 import re
 import pandas as pd
@@ -501,6 +502,22 @@ def find_accessible_path(G, AC, start, end, current_time=None):
             end,
             weight="weight"
         )
+
+        print("\n================ PATH ================\n")
+
+        for i, node in enumerate(path):
+            print(f"{i+1}. {node}")
+
+        print("\n============= EDGE WEIGHTS =============\n")
+
+        total = 0
+        for u, v in zip(path[:-1], path[1:]):
+            w = G[u][v]["weight"]
+            total += w
+            print(f"{u:30} -> {v:30} {w:.2f} m")
+
+        print(f"\nTOTAL = {total:.2f} m")
+        print("========================================\n")
 
         dist = nx.shortest_path_length(
             G,
