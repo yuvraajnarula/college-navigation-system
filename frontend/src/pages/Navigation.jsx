@@ -84,6 +84,16 @@ function NavigationPage() {
   const mapContainer = useRef(null);
   const mapRef = useRef(null);
 
+  const triggerHaptics = (pattern = [100, 50, 100]) => {
+    if (navigator.vibrate) {
+      try {
+        navigator.vibrate(pattern);
+      } catch (e) {
+        // Ignore errors silently (e.g. iOS Safari doesn't support Vibration API)
+      }
+    }
+  };
+
   // ── Instructions & Voice Setup ──────────────────────────────
   const { displayInstructions, voiceInstructions } = useMemo(() => {
     if (!pathResult?.coordinates || pathResult.coordinates.length < 3) {
@@ -235,6 +245,9 @@ function NavigationPage() {
 
   // ── Start navigation ────────────────────────────────────────
   const handleStartNavigation = async () => {
+    // Optional: Tap haptic on button press
+    triggerHaptics(50);
+
     if (isVoiceEnabled && isSpeechSupported && window.speechSynthesis) {
       const dummy = new SpeechSynthesisUtterance(" ");
       dummy.volume = 0;
@@ -304,12 +317,13 @@ function NavigationPage() {
             setShowArrivalModal(true);
             setNavigationStarted(false);
             
-            // 👇 Announce Arrival
             if (isVoiceEnabled && window.speechSynthesis) {
               window.speechSynthesis.cancel();
               const utterance = new SpeechSynthesisUtterance(`You have arrived at ${to}`);
               utterance.rate = 1.0;
               window.speechSynthesis.speak(utterance);
+              
+              triggerHaptics([200, 100, 200, 100, 200]);
             }
             return;
           }
@@ -557,6 +571,8 @@ function NavigationPage() {
         utterance.pitch = 1.0;
         utterance.volume = 1.0;
         window.speechSynthesis.speak(utterance);
+        
+        triggerHaptics([100, 50, 100]);
       }
     });
   }, [liveLocation, voiceInstructions, navigationStarted, isVoiceEnabled]);
