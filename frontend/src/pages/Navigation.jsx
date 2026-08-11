@@ -85,11 +85,19 @@ function NavigationPage() {
   const mapRef = useRef(null);
 
   const triggerHaptics = (pattern = [100, 50, 100]) => {
-    if (navigator.vibrate) {
+    if (typeof window === "undefined" || typeof navigator === "undefined") return;
+
+    const vibrateFn =
+      navigator.vibrate ||
+      navigator.webkitVibrate ||
+      navigator.mozVibrate ||
+      navigator.msVibrate;
+
+    if (typeof vibrateFn === "function") {
       try {
-        navigator.vibrate(pattern);
+        vibrateFn.call(navigator, Array.isArray(pattern) ? pattern : [pattern]);
       } catch (e) {
-        // Ignore errors silently (e.g. iOS Safari doesn't support Vibration API)
+        // Ignore errors silently; many iOS browsers do not support Vibration API.
       }
     }
   };
