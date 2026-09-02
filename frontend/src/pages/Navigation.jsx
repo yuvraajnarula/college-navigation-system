@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { findPath, liveLocationUpdate } from "../api";
 import MobileWrapper from "../components/MobileWrapper";
+import ARNavigationOverlay from "../components/ArNavigationOverlay";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 
@@ -842,60 +843,71 @@ function NavigationPage() {
         <div
           style={{
             display: "flex",
+            flexDirection: "column",
             gap: "0.75rem",
             marginBottom: "1.25rem",
           }}
         >
-          <button
-            onClick={handleStartNavigation}
-            disabled={navigationStarted}
-            style={{
-              flex: 1,
-              padding: "0.875rem 1rem",
-              borderRadius: "var(--r-md)",
-              border: "none",
-              background: navigationStarted ? "var(--bg-subtle)" : "#2563EB",
-              color: navigationStarted ? "var(--text-3)" : "#fff",
-              fontSize: "0.9375rem",
-              fontWeight: 600,
-              cursor: navigationStarted ? "default" : "pointer",
-              transition: "all 0.2s ease",
-            }}
-          >
-            Start Navigation
-          </button>
+          <div style={{ display: "flex", gap: "0.75rem" }}>
+            <button
+              onClick={handleStartNavigation}
+              disabled={navigationStarted}
+              style={{
+                flex: 1,
+                padding: "0.875rem 1rem",
+                borderRadius: "var(--r-md)",
+                border: "none",
+                background: navigationStarted ? "var(--bg-subtle)" : "#2563EB",
+                color: navigationStarted ? "var(--text-3)" : "#fff",
+                fontSize: "0.9375rem",
+                fontWeight: 600,
+                cursor: navigationStarted ? "default" : "pointer",
+                transition: "all 0.2s ease",
+              }}
+            >
+              Start Navigation
+            </button>
 
-          <button
-            onClick={() => {
-              setNavigationStarted(false);
-              if (originalPathResult) setPathResult(originalPathResult);
-              setLiveLocation(null);
-              if (userMarkerRef.current) {
-                userMarkerRef.current.remove();
-                userMarkerRef.current = null;
-              }
-              initialFitDoneRef.current = false;
-              
-              // Stop speaking and clear queue
-              spokenInstructionsRef.current.clear();
-              if (window.speechSynthesis) window.speechSynthesis.cancel();
-            }}
-            disabled={!navigationStarted}
-            style={{
-              flex: 1,
-              padding: "0.875rem 1rem",
-              borderRadius: "var(--r-md)",
-              border: "none",
-              background: !navigationStarted ? "var(--bg-subtle)" : "#E24B4A",
-              color: !navigationStarted ? "var(--text-3)" : "#fff",
-              fontSize: "0.9375rem",
-              fontWeight: 600,
-              cursor: !navigationStarted ? "default" : "pointer",
-              transition: "all 0.2s ease",
-            }}
-          >
-            Stop Navigation
-          </button>
+            <button
+              onClick={() => {
+                setNavigationStarted(false);
+                if (originalPathResult) setPathResult(originalPathResult);
+                setLiveLocation(null);
+                if (userMarkerRef.current) {
+                  userMarkerRef.current.remove();
+                  userMarkerRef.current = null;
+                }
+                initialFitDoneRef.current = false;
+
+                // Stop speaking and clear queue
+                spokenInstructionsRef.current.clear();
+                if (window.speechSynthesis) window.speechSynthesis.cancel();
+              }}
+              disabled={!navigationStarted}
+              style={{
+                flex: 1,
+                padding: "0.875rem 1rem",
+                borderRadius: "var(--r-md)",
+                border: "none",
+                background: !navigationStarted ? "var(--bg-subtle)" : "#E24B4A",
+                color: !navigationStarted ? "var(--text-3)" : "#fff",
+                fontSize: "0.9375rem",
+                fontWeight: 600,
+                cursor: !navigationStarted ? "default" : "pointer",
+                transition: "all 0.2s ease",
+              }}
+            >
+              Stop Navigation
+            </button>
+          </div>
+
+          {/* AR navigation — only meaningful once we're actively tracking live position */}
+          {navigationStarted && (
+            <ARNavigationOverlay
+              coordinates={pathResult?.coordinates}
+              liveLocation={liveLocation}
+            />
+          )}
         </div>
       )}
 

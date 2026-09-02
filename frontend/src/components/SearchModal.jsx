@@ -4,6 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import api from "../api"; 
 import "./theme.css";
 
+const SpeechRecognitionAPI =
+  typeof window !== "undefined"
+    ? window.SpeechRecognition || window.webkitSpeechRecognition
+    : null;
+
 export default function SearchModal({ isOpen, qrSource, onClose, onNavigate }) {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -11,7 +16,9 @@ export default function SearchModal({ isOpen, qrSource, onClose, onNavigate }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [activeField, setActiveField] = useState(null);
+  const [listeningField, setListeningField] = useState(null); // "from" | "to" | null
   const overlayRef = useRef(null);
+  const recognitionRef = useRef(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -21,6 +28,10 @@ export default function SearchModal({ isOpen, qrSource, onClose, onNavigate }) {
       setActiveField(qrSource ? "to" : "from");
       fetchLocations();
     }
+    // Stop any in-flight recognition session when the modal closes.
+    return () => {
+      recognitionRef.current?.abort?.();
+    };
   }, [isOpen, qrSource]);
 
   const fetchLocations = async () => {
@@ -72,6 +83,100 @@ export default function SearchModal({ isOpen, qrSource, onClose, onNavigate }) {
 
   const filteredFrom = getRankedMatches(from, locations);
   const filteredTo = getRankedMatches(to, locations);
+
+  // ── Voice input ──────────────────────────────────────────────
+  // Runs entirely in the browser — the transcript is fed straight into the
+  // same `from`/`to` state the typed inputs use, so it goes through the
+  // exact same fuzzy matching above. No backend call involved.
+  const startVoiceInput = (field) => {
+    if (!SpeechRecognitionAPI || listeningField) return;
+
+    const recognition = new SpeechRecognitionAPI();
+    recognition.lang = "en-US";
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+
+    recognition.onstart = () => {
+      setListeningField(field);
+      setError("");
+    };
+
+    recognition.onresult = (event) => {
+      const transcript = event.results[0]?.[0]?.transcript?.trim();
+      if (!transcript) return;
+
+      if (field === "from") {
+        setFrom(transcript);
+      } else {
+        setTo(transcript);
+      }
+      setActiveField(field);
+    };
+
+    recognition.onerror = (event) => {
+      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+        setError("Microphone access was blocked. Check your browser permissions.");
+      } else if (event.error !== "aborted") {
+        setError("Didn't catch that — try again or type it in.");
+      }
+    };
+
+    recognition.onend = () => {
+      setListeningField(null);
+    };
+
+    recognitionRef.current = recognition;
+    recognition.start();
+  };
+
+  const stopVoiceInput = () => {
+    recognitionRef.current?.stop?.();
+  };
+
+  const MicButton = ({ field }) => {
+    if (!SpeechRecognitionAPI) return null;
+    const isListening = listeningField === field;
+
+    return (
+      <button
+        type="button"
+        onClick={() => (isListening ? stopVoiceInput() : startVoiceInput(field))}
+        aria-label={isListening ? `Stop voice input for ${field}` : `Voice input for ${field}`}
+        disabled={!!listeningField && !isListening}
+        style={{
+          background: isListening ? "#E24B4A" : "var(--bg-subtle)",
+          border: "1px solid var(--border)",
+          borderRadius: "50%",
+          width: 34,
+          height: 34,
+          flexShrink: 0,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          cursor: listeningField && !isListening ? "default" : "pointer",
+          opacity: listeningField && !isListening ? 0.4 : 1,
+          transition: "all 0.15s ease",
+        }}
+      >
+        <svg
+          width="15"
+          height="15"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke={isListening ? "#fff" : "var(--text-2)"}
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+          <line x1="12" y1="19" x2="12" y2="23" />
+          <line x1="8" y1="23" x2="16" y2="23" />
+        </svg>
+      </button>
+    );
+  };
 
   const handleNavigate = () => {
     if (!from || !to) {
@@ -183,6 +288,35 @@ export default function SearchModal({ isOpen, qrSource, onClose, onNavigate }) {
           </button>
         </div>
 
+        {listeningField && (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "0.5rem",
+              padding: "0.625rem 0.875rem",
+              marginBottom: "1rem",
+              background: "var(--bg-subtle)",
+              border: "1px solid var(--border)",
+              borderRadius: "var(--r-md)",
+              fontSize: "0.8125rem",
+              color: "var(--text-2)",
+            }}
+          >
+            <span
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: "50%",
+                background: "#E24B4A",
+                display: "inline-block",
+                animation: "pulse 1.2s infinite",
+              }}
+            />
+            Listening for {listeningField === "from" ? "starting point" : "destination"}…
+          </div>
+        )}
+
         {/* Route visual connector */}
         <div style={{ position: "relative", marginBottom: "1rem" }}>
           {/* Vertical line */}
@@ -229,6 +363,7 @@ export default function SearchModal({ isOpen, qrSource, onClose, onNavigate }) {
                 placeholder="Starting point"
                 style={{ flex: 1 }}
               />
+              {!qrSource && <MicButton field="from" />}
             </div>
             {activeField === "from" && from && filteredFrom.length > 0 && (
               <div
@@ -317,6 +452,7 @@ export default function SearchModal({ isOpen, qrSource, onClose, onNavigate }) {
                 placeholder="Destination"
                 style={{ flex: 1 }}
               />
+              <MicButton field="to" />
             </div>
             {activeField === "to" && to && filteredTo.length > 0 && (
               <div
