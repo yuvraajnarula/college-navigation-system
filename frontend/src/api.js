@@ -316,6 +316,22 @@ async function invalidateCache(lat, lon, bufferMeters = 50) {
   }
 }
 
+async function listBeacons() {
+  return (await api.get("/beacons")).data;
+}
+
+async function createBeacon(beacon) {
+  return (await api.post("/beacons", beacon)).data;
+}
+
+async function nearbyBeacons(lat, lon, radiusMeters = 50) {
+  return (
+    await api.get("/beacons/nearby", {
+      params: { lat, lon, radius_meters: radiusMeters },
+    })
+  ).data;
+}
+
 async function getNavigationTrend(days = 7) {
   return (await api.get(`/dashboard/analytics/navigation-trend?days=${days}`))
     .data;
@@ -337,7 +353,7 @@ async function getTrafficDistribution(days = 7) {
 // ---------- Exports ----------
 export default api;
 export {
-  findPath, graphRoute, getGraphStats, updateEdgeWeight, getCachedRoute, invalidateCache, getNavigationTrend, getPopularDestinations, getQR, getQrTrend, getTrafficDistribution, health, liveLocationUpdate, login,
+  findPath, graphRoute, getGraphStats, updateEdgeWeight, getCachedRoute, invalidateCache, listBeacons, createBeacon, nearbyBeacons, getNavigationTrend, getPopularDestinations, getQR, getQrTrend, getTrafficDistribution, health, liveLocationUpdate, login,
   logout,
   me,
   register, tokenManager, updateLocation

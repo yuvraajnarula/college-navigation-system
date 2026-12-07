@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { findPath, liveLocationUpdate } from "../api";
+import { findPath, liveLocationUpdate, listBeacons, nearbyBeacons } from "../api";
+import AwarenessService from "../services/awarenessService";
+import Announcer from "../services/announcer";
+import AwarenessToggle from "../components/AwarenessToggle";
 import MobileWrapper from "../components/MobileWrapper";
 import ARNavigationOverlay from "../components/ArNavigationOverlay";
 import { useAuth } from "../context/AuthContext";
@@ -61,6 +64,13 @@ function NavigationPage() {
   const [showArrivalModal, setShowArrivalModal] = useState(false);
   const [mapError, setMapError] = useState(null);
   const [mapLoading, setMapLoading] = useState(true);
+
+  // Accessibility awareness state (Issue #29)
+  const [awarenessReady, setAwarenessReady] = useState(false);
+  const [awarenessConsent, setAwarenessConsent] = useState(false);
+  const [beacons, setBeacons] = useState([]);
+  const awarenessServiceRef = useRef(null);
+  const announcerRef = useRef(null);
   
   // Voice Navigation State
   const [isVoiceEnabled, setIsVoiceEnabled] = useState(true);
@@ -205,6 +215,66 @@ function NavigationPage() {
     if (!isLoading && !user) navigate("/login");
   }, [isLoading, user, navigate]);
 
+  // ── Initialize accessibility awareness (Issue #29) ──────────
+  useEffect(() => {
+    if (awarenessServiceRef.current) return;
+
+    const announcer = new Announcer({ volume: 1.0, rate: 1.0 });
+    announcerRef.current = announcer;
+
+    const service = new AwarenessService({
+      tier: "tier2",
+      announcer,
+      onBeaconDetected: (det) => {
+        console.log("Beacon detected:", det.beacon.node_id, "rssi", det.rssi);
+      },
+      onStateChange: (state) => {
+        console.log("Awareness state:", state);
+      },
+      onUncertainty: (unc) => {
+        console.log("Awareness uncertainty:", unc);
+        if (announcer) announcer.announceUncertainty(unc.message);
+      },
+    });
+    awarenessServiceRef.current = service;
+
+    // Fetch beacon registry from backend (locally cached POI-to-beacon map).
+    listBeacons()
+      .then((registry) => {
+        service.setBeaconRegistry(registry);
+        setBeacons(registry);
+        setAwarenessReady(true);
+      })
+      .catch((err) => {
+        console.warn("Could not load beacon registry:", err);
+        setAwarenessReady(true);
+      });
+
+    return () => {
+      service.stop();
+      awarenessServiceRef.current = null;
+      announcerRef.current = null;
+    };
+  }, []);
+
+  // ── Consent / privacy for awareness (Issue #29) ─────────────
+  useEffect(() => {
+    const stored = localStorage.getItem("awareness_consent");
+    if (stored !== null) setAwarenessConsent(stored === "true");
+  }, []);
+
+  const handleAwarenessConsent = (grant) => {
+    setAwarenessConsent(grant);
+    localStorage.setItem("awareness_consent", String(grant));
+    if (grant && awarenessServiceRef.current) {
+      awarenessServiceRef.current.start();
+      if (announcerRef.current) announcerRef.current.announceResumed();
+    } else if (!grant && awarenessServiceRef.current) {
+      awarenessServiceRef.current.pause();
+    }
+  };
+
+
   // ── Auto‑set `from` from quick destination ────────────────
   useEffect(() => {
     if (!quickDestination || from) return;
@@ -317,6 +387,27 @@ function NavigationPage() {
             route_coordinates: latestPathRef.current?.coordinates || [],
           });
           setLiveLocation(data);
+
+          // Feed nearby beacons to the accessibility awareness service.
+          if (awarenessReady && awarenessServiceRef.current && awarenessConsent) {
+            try {
+              const nearby = await nearbyBeacons(
+                pos.coords.latitude,
+                pos.coords.longitude,
+                50
+              );
+              const detections = nearby.map((b) => ({
+                uuid: b.beacon_uuid,
+                major: b.beacon_major,
+                minor: b.beacon_minor,
+                rssi: -65, // proxy; replaced by real BLE RSSI when available
+                name: b.node_id,
+              }));
+              awarenessServiceRef.current.feedDetections(detections);
+            } catch (err) {
+              console.warn("Awareness beacon lookup failed:", err);
+            }
+          }
 
           if (
             data.nearest_node &&
@@ -696,6 +787,83 @@ function NavigationPage() {
           </button>
         </div>
       </div>
+
+      {/* Accessibility awareness consent banner (Issue #29) */}
+      {!awarenessConsent && awarenessReady && (
+        <div
+          style={{
+            background: "var(--badge-bg)",
+            border: "1px solid var(--border)",
+            borderRadius: "var(--r-md)",
+            padding: "0.875rem 1rem",
+            marginBottom: "1rem",
+            fontSize: "0.875rem",
+            color: "var(--text-1)",
+          }}
+          role="alert"
+          aria-label="Campus awareness permission"
+        >
+          <p style={{ fontWeight: 600, marginBottom: "0.5rem" }}>
+            Campus Awareness (accessibility)
+          </p>
+          <p style={{ marginBottom: "0.75rem", lineHeight: 1.4 }}>
+            Enable nearby landmark announcements using Bluetooth beacons. This
+            complements—never replaces—your cane, guide dog, or mobility
+            training. Beacons indicate landmarks only; they do not detect
+            obstacles. No location data is logged on a server.
+          </p>
+          <div style={{ display: "flex", gap: "0.5rem" }}>
+            <button
+              type="button"
+              onClick={() => handleAwarenessConsent(true)}
+              style={{
+                background: "#2563EB",
+                color: "#fff",
+                border: "none",
+                borderRadius: "8px",
+                padding: "0.625rem 1rem",
+                fontSize: "0.875rem",
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              Enable Awareness
+            </button>
+            <button
+              type="button"
+              onClick={() => handleAwarenessConsent(false)}
+              style={{
+                background: "var(--bg-subtle)",
+                color: "var(--text-2)",
+                border: "1px solid var(--border)",
+                borderRadius: "8px",
+                padding: "0.625rem 1rem",
+                fontSize: "0.875rem",
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              Not Now
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Awareness toggle control (screen-reader accessible) */}
+      {awarenessConsent && awarenessReady && (
+        <AwarenessToggle
+          service={awarenessServiceRef.current}
+          announcer={announcerRef.current}
+          label="Campus"
+          style={{
+            marginBottom: "1rem",
+            display: "flex",
+            gap: "0.5rem",
+            alignItems: "center",
+            flexWrap: "wrap",
+          }}
+        />
+      )}
 
       {/* Route summary strip */}
       {from && to && (

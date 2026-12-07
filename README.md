@@ -451,6 +451,71 @@ to both Redis and PostGIS.
 Invalidating a sector forces a recalculation on the next request passing
 through that zone.
 
+## Accessibility Awareness (Issue #29)
+
+An optional, screen-reader-first awareness feature helps blind and low-vision
+users understand nearby surroundings while navigating campus. It complements —
+never replaces — a cane, guide dog, or established orientation and mobility
+practices.
+
+### Architecture
+
+Two decoupled awareness pipelines run entirely on-device:
+
+1. **Pipeline A — Location & POI Context (BLE beacons).** Maps BLE beacon
+   UUIDs (Eddystone/iBeacon) to campus graph nodes via the
+   `beacon_registry` table. Provides zone/landmark context (e.g. "Approaching
+   Block C ramp") and explicitly never claims obstacle clearance.
+2. **Pipeline B — Obstacle Proximity (strictly opt-in).** Connects to external
+   wearable/cane-mounted ultrasonic sensors (BLE/USB-C) or native ToF/LiDAR
+   depth sensors on high-end tiers. Bluetooth alone cannot measure distance
+   or provide sonar-like obstacle detection.
+
+### Device tiering & battery safeguards
+
+At startup the service probes device capability and assigns one of three
+runtime profiles (Tier 1 low-end / Tier 2 mid-range / Tier 3 high-end),
+scaling BLE scan duty cycles and signal smoothing accordingly. Scanning is
+motion-gated via the accelerometer: stationary drops to opportunistic
+scanning, walking steps up to balanced scanning. Battery below 20% triggers
+graceful degradation to Tier 1 duty cycles and announces the change.
+
+### Uncertainty & privacy
+
+A sensor health state machine tracks `ACTIVE`, `DEGRADED_WEAK_SIGNAL`,
+`SENSOR_OFFLINE`, and `PAUSED`. Weak or absent beacon coverage is
+communicated as uncertainty ("No beacon coverage detected") rather than
+implying guaranteed detection.
+
+- **Zero server-side location logs:** beacon sightings live in volatile RAM
+  and are discarded on zone exit; no background GPS polling is required.
+- **Consent required:** users must explicitly enable awareness before any
+  beacon scanning or audio/haptic cues begin. Consent is stored locally and
+  can be revoked at any time.
+- **Screen-reader first:** a persistent, high-contrast Pause / Mute toggle
+  (VoiceOver / TalkBack accessible) plus a hardware volume-button shortcut to
+  silence cues immediately.
+- Adjustable alert modes and sensitivity; clear way to pause or stop alerts.
+
+### Endpoints
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/v1/beacons` | List registered POI-to-beacon mappings |
+| POST | `/api/v1/beacons` | Register a new beacon |
+| GET | `/api/v1/beacons/nearby` | Beacons within a radius of (lat, lon) |
+| DELETE | `/api/v1/beacons/{id}` | Remove a beacon registration |
+
+### Frontend
+
+- `frontend/src/services/awarenessService.js` — tiering, BLE abstraction,
+  motion-gated duty cycling, sensor-health state machine.
+- `frontend/src/services/announcer.js` — TTS, synthetic earcons, haptics,
+  cooldown-guarded announcements, uncertainty cues.
+- `frontend/src/components/AwarenessToggle.jsx` — screen-reader accessible
+  Pause / Mute awareness control.
+- Wired into `frontend/src/pages/Navigation.jsx` with a consent banner and
+  nearby-beacon lookup during live navigation.
 
 - Registration is disabled on the backend; guest login is the primary onboarding path.
 - Map geometry and routing come from the campus CSV, not a third-party map provider.

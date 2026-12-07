@@ -42,3 +42,21 @@ CREATE TABLE IF NOT EXISTS cached_routes (
 
 CREATE INDEX IF NOT EXISTS idx_cached_routes_start ON cached_routes USING GIST (start_point);
 CREATE INDEX IF NOT EXISTS idx_cached_routes_end ON cached_routes USING GIST (end_point);
+
+-- Beacon registry: POI-to-BLE beacon UUID mapping for accessibility awareness.
+-- Strictly location/proximity context; never claims obstacle clearance.
+CREATE TABLE IF NOT EXISTS beacon_registry (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    node_id TEXT NOT NULL REFERENCES graph_nodes(id) ON DELETE CASCADE,
+    beacon_uuid TEXT NOT NULL,
+    beacon_major INTEGER,
+    beacon_minor INTEGER,
+    rssi_threshold_dbm INTEGER DEFAULT -72,
+    announced_cooldown_seconds INTEGER DEFAULT 45,
+    description TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (beacon_uuid, beacon_major, beacon_minor)
+);
+
+CREATE INDEX IF NOT EXISTS idx_beacon_registry_node ON beacon_registry(node_id);
+CREATE INDEX IF NOT EXISTS idx_beacon_registry_uuid ON beacon_registry(beacon_uuid);
