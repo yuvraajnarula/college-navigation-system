@@ -266,6 +266,72 @@ async function liveLocationUpdate(payload) {
   }
 }
 
+async function graphRoute(start, end) {
+  try {
+    const response = await api.post("/graph/route", { start, end });
+    return response.data;
+  } catch (error) {
+    if (error.response?.data) return error.response.data;
+    return { success: false, message: error.message || "Failed to find path", error: error.message };
+  }
+}
+
+async function getGraphStats() {
+  return (await api.get("/graph/stats")).data;
+}
+
+async function updateEdgeWeight(edgeId, weightModifier) {
+  try {
+    const response = await api.post("/graph/edge/update", {
+      edge_id: edgeId,
+      weight_modifier: weightModifier,
+    });
+    return response.data;
+  } catch (error) {
+    throw error;
+  }
+}
+
+async function getCachedRoute(startLat, startLon, endLat, endLon, mode = "walk") {
+  try {
+    const response = await api.get("/cache/route", {
+      params: { start_lat: startLat, start_lon: startLon, end_lat: endLat, end_lon: endLon, mode },
+    });
+    return response.data;
+  } catch (error) {
+    throw error;
+  }
+}
+
+async function invalidateCache(lat, lon, bufferMeters = 50) {
+  try {
+    const response = await api.post("/cache/invalidate", {
+      latitude: lat,
+      longitude: lon,
+      buffer_meters: bufferMeters,
+    });
+    return response.data;
+  } catch (error) {
+    throw error;
+  }
+}
+
+async function listBeacons() {
+  return (await api.get("/beacons")).data;
+}
+
+async function createBeacon(beacon) {
+  return (await api.post("/beacons", beacon)).data;
+}
+
+async function nearbyBeacons(lat, lon, radiusMeters = 50) {
+  return (
+    await api.get("/beacons/nearby", {
+      params: { lat, lon, radius_meters: radiusMeters },
+    })
+  ).data;
+}
+
 async function getNavigationTrend(days = 7) {
   return (await api.get(`/dashboard/analytics/navigation-trend?days=${days}`))
     .data;
@@ -287,7 +353,7 @@ async function getTrafficDistribution(days = 7) {
 // ---------- Exports ----------
 export default api;
 export {
-  findPath, getNavigationTrend, getPopularDestinations, getQR, getQrTrend, getTrafficDistribution, health, liveLocationUpdate, login,
+  findPath, graphRoute, getGraphStats, updateEdgeWeight, getCachedRoute, invalidateCache, listBeacons, createBeacon, nearbyBeacons, getNavigationTrend, getPopularDestinations, getQR, getQrTrend, getTrafficDistribution, health, liveLocationUpdate, login,
   logout,
   me,
   register, tokenManager, updateLocation

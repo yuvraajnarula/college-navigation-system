@@ -408,6 +408,22 @@ class DatabaseService:
             {"$inc": {"total_scans": 1}},
         )
 
+    def list_collections(self):
+        return self.db.list_collection_names()
+
+    def get_recent_scan_logs(self, limit=20):
+        cursor = self.db.scan_logs.find().sort("scanned_at", -1).limit(limit)
+        return [
+            {
+                "id": row.get("id"),
+                "user_uuid": row.get("user_uuid"),
+                "qr_id": row.get("qr_id"),
+                "location_name": row.get("location_name"),
+                "scanned_at": str(row.get("scanned_at")),
+            }
+            for row in cursor
+        ]
+
     def close(self):
         if self.client:
             self.client.close()

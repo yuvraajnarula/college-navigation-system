@@ -70,3 +70,5 @@ watchfiles==1.1.1
 websockets==15.0.1
 upstash-redis==1.0.0
 pymongo
+psycopg2-binary==2.9.9
+h3==4.2.0
