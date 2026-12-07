@@ -1,0 +1,99 @@
+version: "3.8"
+
+services:
+  postgres:
+    image: postgis/postgis:15-3.3
+    container_name: campus-nav-db
+    environment:
+      POSTGRES_DB: campus_navigation
+      POSTGRES_USER: campus
+      POSTGRES_PASSWORD: campus_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/init-scripts:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U campus -d campus_navigation"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: campus-nav-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mongodb:
+    image: mongo:7
+    container_name: campus-nav-mongo
+    environment:
+      MONGO_INITDB_DATABASE: campus_navigation
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: campus-nav-backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+    environment:
+      DB_URI: mongodb://campus-nav-mongo:27017
+      mongodb_db: campus_navigation
+      FRONTEND: http://localhost:3000
+      REDIS_URL: redis://campus-nav-redis:6379
+      SESSION_SECRET_KEY: change-me-in-production
+      SESSION_EXPIRE_SECONDS: "3600"
+      RATE_LIMIT_PER_MINUTE: "60"
+      RATE_LIMIT_PER_HOUR: "1000"
+      # Postgres (dynamic graph + cache Tier 2)
+      PG_HOST: campus-nav-db
+      PG_PORT: "5432"
+      PG_DB: campus_navigation
+      PG_USER: campus
+      PG_PASSWORD: campus_password
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  # Optional frontend client (React). Uncomment to run the full stack.
+  # frontend:
+  #   build:
+  #     context: ./frontend
+  #     dockerfile: Dockerfile
+  #   container_name: campus-nav-frontend
+  #   depends_on:
+  #     backend:
+  #       condition: service_started
+  #   environment:
+  #     REACT_APP_API_URL: http://localhost:8000/api/v1
+  #     REACT_APP_MAPBOX_TOKEN: your_mapbox_token
+  #   ports:
+  #     - "3000:3000"
+
+volumes:
+  postgres_data:
+  redis_data:
+  mongo_data:

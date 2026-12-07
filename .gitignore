@@ -104,3 +104,4 @@ temp/
 
 # VSCode temp runner
 *tempCodeRunnerFile.py
+.kaaraj/
