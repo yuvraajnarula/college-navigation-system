@@ -40,7 +40,6 @@ class Announcer {
   // ---------- Public ----------
   announce(text, options = {}) {
     if (!this.enabled || !text) return;
-    const { beacon, rssi, priority = "normal" } = options;
 
     // Earcon first (spatial/chime before speech to reduce cognitive load)
     this._playEarcon(options.earcon || "beacon");

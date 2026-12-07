@@ -68,7 +68,6 @@ function NavigationPage() {
   // Accessibility awareness state (Issue #29)
   const [awarenessReady, setAwarenessReady] = useState(false);
   const [awarenessConsent, setAwarenessConsent] = useState(false);
-  const [beacons, setBeacons] = useState([]);
   const awarenessServiceRef = useRef(null);
   const announcerRef = useRef(null);
   
@@ -242,7 +241,6 @@ function NavigationPage() {
     listBeacons()
       .then((registry) => {
         service.setBeaconRegistry(registry);
-        setBeacons(registry);
         setAwarenessReady(true);
       })
       .catch((err) => {
@@ -444,7 +442,7 @@ function NavigationPage() {
     );
 
     return () => navigator.geolocation.clearWatch(watchId);
-  }, [navigationStarted, to, pathResult, isVoiceEnabled]);
+  }, [navigationStarted, to, pathResult, isVoiceEnabled, awarenessConsent, awarenessReady]);
 
   // ─── Map initialisation (UPDATED) ──────────────────────────────
   useEffect(() => {

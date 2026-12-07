@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import "./theme.css";
 
 /**
@@ -23,6 +23,14 @@ export default function AwarenessToggle({
   const [status, setStatus] = useState(service.getState());
   const liveRef = useRef(null);
 
+  const announceStatus = useCallback(() => {
+    if (!liveRef.current) return;
+    const paused = status.paused ? "paused" : "active";
+    const muted = status.muted ? "muted" : "unmuted";
+    const tier = status.tier || "unknown";
+    liveRef.current.textContent = `${label} awareness: ${paused}, ${muted}, tier ${tier}.`;
+  }, [status, label]);
+
   useEffect(() => {
     const onChange = () => {
       setStatus(service.getState());
@@ -32,7 +40,7 @@ export default function AwarenessToggle({
     return () => {
       service.onStateChange = null;
     };
-  }, [service]);
+  }, [service, announceStatus]);
 
   useEffect(() => {
     // Hardware volume-button shortcut to silence cues immediately.
@@ -47,15 +55,7 @@ export default function AwarenessToggle({
     };
     window.addEventListener("keydown", handleVolumeKeys);
     return () => window.removeEventListener("keydown", handleVolumeKeys);
-  }, [status.muted, service]);
-
-  const announceStatus = () => {
-    if (!liveRef.current) return;
-    const paused = status.paused ? "paused" : "active";
-    const muted = status.muted ? "muted" : "unmuted";
-    const tier = status.tier || "unknown";
-    liveRef.current.textContent = `${label} awareness: ${paused}, ${muted}, tier ${tier}.`;
-  };
+  }, [status.muted, service, announceStatus]);
 
   const handlePauseResume = () => {
     if (status.paused) service.resume();

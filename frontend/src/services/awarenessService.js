@@ -59,18 +59,7 @@ function sma(values) {
   return values.reduce((a, b) => a + b, 0) / values.length;
 }
 
-// Haversine distance in meters between two lat/lon points.
-function haversineMeters(lat1, lon1, lat2, lon2) {
-  const R = 6371000;
-  const toRad = (d) => (d * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
-  return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
-}
-
+// ---------- Public ----------
 class AwarenessService {
   constructor(options = {}) {
     this.tier = options.tier || "tier2";
@@ -251,7 +240,6 @@ class AwarenessService {
       acceptAllDevices: false,
     });
     if (!device) return [];
-    const server = await device.gatt.connect();
     // Eddystone/URL or iBeacon data read is service-specific; here we only
     // keep the discovered device identity for POI matching.
     return [{ uuid: device.id || CAMPUS_SERVICE_UUID, rssi: device.rssi ?? -70, name: device.name }];
@@ -260,7 +248,6 @@ class AwarenessService {
   // ---------- Detection processing ----------
   _processDetections(detections) {
     const now = Date.now();
-    let anyStrong = false;
 
     for (const det of detections) {
       const entry = this._matchBeacon(det.uuid, det.major, det.minor);
@@ -283,7 +270,6 @@ class AwarenessService {
       const eligible = smoothed <= threshold && now - lastAnnounced >= cooldown;
 
       if (eligible) {
-        anyStrong = true;
         this.announcedAtByBeacon.set(key, now);
         this._announceBeacon(entry, smoothed);
       }
