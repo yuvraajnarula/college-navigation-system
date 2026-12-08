@@ -276,6 +276,20 @@ async function graphRoute(start, end) {
   }
 }
 
+async function rerouteGraph(lat, lon, destination) {
+  try {
+    const response = await api.post("/graph/reroute", {
+      latitude: lat,
+      longitude: lon,
+      destination,
+    });
+    return response.data;
+  } catch (error) {
+    if (error.response?.data) return error.response.data;
+    return { success: false, message: error.message || "Failed to reroute", error: error.message };
+  }
+}
+
 async function getGraphStats() {
   return (await api.get("/graph/stats")).data;
 }
@@ -353,7 +367,7 @@ async function getTrafficDistribution(days = 7) {
 // ---------- Exports ----------
 export default api;
 export {
-  findPath, graphRoute, getGraphStats, updateEdgeWeight, getCachedRoute, invalidateCache, listBeacons, createBeacon, nearbyBeacons, getNavigationTrend, getPopularDestinations, getQR, getQrTrend, getTrafficDistribution, health, liveLocationUpdate, login,
+  findPath, graphRoute, rerouteGraph, getGraphStats, updateEdgeWeight, getCachedRoute, invalidateCache, listBeacons, createBeacon, nearbyBeacons, getNavigationTrend, getPopularDestinations, getQR, getQrTrend, getTrafficDistribution, health, liveLocationUpdate, login,
   logout,
   me,
   register, tokenManager, updateLocation

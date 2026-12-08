@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { findPath, liveLocationUpdate, listBeacons, nearbyBeacons } from "../api";
+import { liveLocationUpdate, listBeacons, nearbyBeacons, rerouteGraph, graphRoute } from "../api";
 import AwarenessService from "../services/awarenessService";
 import Announcer from "../services/announcer";
 import AwarenessToggle from "../components/AwarenessToggle";
@@ -304,7 +304,7 @@ function NavigationPage() {
       try {
         setRouteLoading(true);
         setError(null);
-        const data = await findPath(from, to, role || "visitor");
+        const data = await graphRoute(from, to);
         if (!data.success) {
           setError(data.error || data.message || "Unable to generate route.");
           return;
@@ -344,10 +344,9 @@ function NavigationPage() {
             destination: to,
             route_coordinates: [],
           });
-          const route = await findPath(
+          const route = await graphRoute(
             liveData.nearest_node,
-            to,
-            role || "visitor"
+            to
           );
           //console.log(route);
           if (!route.success) {
@@ -385,6 +384,34 @@ function NavigationPage() {
             route_coordinates: latestPathRef.current?.coordinates || [],
           });
           setLiveLocation(data);
+
+          // Mid-journey dynamic reroute using the live campus graph.
+          // Only recompute when the backend detects deviation from the
+          // planned path, so A* runs only when needed. nearest_node lookup
+          // is O(log n) via the spatial grid; edge_weight is O(1).
+          if (data.rerouted) {
+            try {
+              const rerouted = await rerouteGraph(
+                pos.coords.latitude,
+                pos.coords.longitude,
+                to
+              );
+              if (rerouted && rerouted.success && rerouted.geojson) {
+                const coords = rerouted.geojson?.features?.[0]?.geometry?.coordinates?.map(
+                  ([lon, lat]) => ({ longitude: lon, latitude: lat })
+                );
+                setPathResult((prev) => ({
+                  ...prev,
+                  path: rerouted.path,
+                  distance_m: rerouted.distance_m,
+                  coordinates: coords || prev?.coordinates,
+                }));
+              }
+            } catch (err) {
+              console.warn("Dynamic reroute failed:", err);
+            }
+          }
+
 
           // Feed nearby beacons to the accessibility awareness service.
           if (awarenessReady && awarenessServiceRef.current && awarenessConsent) {

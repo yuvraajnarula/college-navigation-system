@@ -36,6 +36,12 @@ class RouteRequest(BaseModel):
     end: str
 
 
+class RerouteRequest(BaseModel):
+    latitude: float
+    longitude: float
+    destination: str
+
+
 @router.get("/nodes", response_model=List[NodeSummary])
 def list_nodes():
     graph = get_graph()
@@ -126,11 +132,47 @@ def find_graph_route(request: RouteRequest):
         if w is not None:
             total += w
 
+    coordinates = []
+    for nid in path:
+        d = graph.nodes.get(nid)
+        if d:
+            coordinates.append({
+                "id": nid,
+                "latitude": float(d["latitude"]),
+                "longitude": float(d["longitude"]),
+            })
+
     return {
         "success": True,
         "start": resolved_start,
         "end": resolved_end,
         "path": path,
         "distance_m": round(total, 2),
+        "coordinates": coordinates,
         "geojson": graph.to_geojson(path),
     }
+
+
+@router.post("/reroute")
+def reroute(request: RerouteRequest):
+    """Mid-journey dynamic reroute: snap current position to the nearest graph
+    node (O(log n) spatial grid) and recompute a fresh A* route using the
+    current (possibly updated) edge weights."""
+    graph = get_graph()
+    result = graph.reroute(request.latitude, request.longitude, request.destination)
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Route Not Found: no traversable path from current position",
+        )
+    # Add coordinates for frontend compatibility
+    result["coordinates"] = []
+    for nid in result.get("path", []):
+        d = graph.nodes.get(nid)
+        if d:
+            result["coordinates"].append({
+                "id": nid,
+                "latitude": float(d["latitude"]),
+                "longitude": float(d["longitude"]),
+            })
+    return {"success": True, "source": "dynamic", **result}

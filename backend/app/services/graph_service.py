@@ -29,7 +29,15 @@ class DynamicGraph:
     Edges with current_weight <= 0 or == inf are treated as closed and excluded
     from routing. Weight changes are applied in place under a re-entrant lock so
     the routing engine never observes a half-updated graph.
+
+    Lookups:
+      - edge_weight(u, v) is O(1) via an edge_index dict keyed by (u, v).
+      - nearest_node(lat, lon) is O(1) amortized via a spatial grid of cell
+        size ~50 m, scanning only the cell + 8 neighbours.
     """
+
+    # Spatial grid cell size in degrees (~50 m at the equator).
+    CELL_SIZE = 0.0005
 
     def __init__(self) -> None:
         self._lock = threading.RLock()
@@ -37,6 +45,10 @@ class DynamicGraph:
         # adjacency: node_id -> [[nbr_id, weight], ...] (mutable inner lists)
         self.adj: Dict[str, List[List]] = {}
         self.edges: Dict[str, dict] = {}
+        # O(1) edge weight lookup: (u, v) -> weight
+        self.edge_index: Dict[Tuple[str, str], float] = {}
+        # Spatial grid: cell_key -> list of node_ids for O(1) nearest lookup
+        self.spatial_grid: Dict[Tuple[int, int], List[str]] = {}
 
     # ------------------------------------------------------------------ #
     # Inspection
@@ -51,18 +63,29 @@ class DynamicGraph:
 
     def edge_weight(self, u: str, v: str) -> Optional[float]:
         with self._lock:
-            for pair in self.adj.get(u, []):
-                if pair[0] == v:
-                    return pair[1]
-        return None
+            return self.edge_index.get((u, v))
 
     def nearest_node(self, lat: float, lon: float) -> Optional[str]:
-        """Return the id of the graph node closest to (lat, lon)."""
+        """Return the id of the graph node closest to (lat, lon).
+
+        Uses a spatial grid (cell size ~50 m) to limit candidates to the
+        cell + 8 neighbours, then resolves by haversine distance. O(1)
+        amortized for campus-scale graphs.
+        """
         with self._lock:
             if not self.nodes:
                 return None
+            cell = (int(lat / self.CELL_SIZE), int(lon / self.CELL_SIZE))
+            candidates: List[str] = []
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    candidates.extend(self.spatial_grid.get((cell[0] + dx, cell[1] + dy), []))
+            if not candidates:
+                # Fallback: scan all nodes (rare; only when grid is empty)
+                candidates = list(self.nodes.keys())
             best_id, best_d = None, float("inf")
-            for nid, d in self.nodes.items():
+            for nid in candidates:
+                d = self.nodes[nid]
                 dist = haversine(float(d["latitude"]), float(d["longitude"]), lat, lon)
                 if dist < best_d:
                     best_d, best_id = dist, nid
@@ -79,6 +102,13 @@ class DynamicGraph:
 
     def _rebuild_adj(self) -> None:
         self.adj = {nid: [] for nid in self.nodes}
+        self.edge_index = {}
+        self.spatial_grid = {}
+        for nid, d in self.nodes.items():
+            lat = float(d["latitude"])
+            lon = float(d["longitude"])
+            cell = (int(lat / self.CELL_SIZE), int(lon / self.CELL_SIZE))
+            self.spatial_grid.setdefault(cell, []).append(nid)
         for e in self.edges.values():
             w = e["current_weight"]
             if w is None or w != w or w <= 0 or w == float("inf"):
@@ -88,6 +118,8 @@ class DynamicGraph:
             if src in self.adj and tgt in self.adj:
                 self.adj[src].append([tgt, w])
                 self.adj[tgt].append([src, w])
+                self.edge_index[(src, tgt)] = w
+                self.edge_index[(tgt, src)] = w
 
     # ------------------------------------------------------------------ #
     # Hot-swap edge weight (DB + memory handled by caller)
@@ -162,8 +194,36 @@ class DynamicGraph:
         return None
 
     # ------------------------------------------------------------------ #
-    # GeoJSON output
+    # Mid-journey dynamic reroute (O((V+E) log V) A* over current weights)
     # ------------------------------------------------------------------ #
+    def reroute(self, lat: float, lon: float, destination: str) -> Optional[dict]:
+        """Compute a fresh route from the node nearest to (lat, lon) to
+        destination, using the current (possibly updated) edge weights.
+
+        Returns a dict with path, distance_m, geojson, or None if trapped.
+        """
+        start = self.nearest_node(lat, lon)
+        if start is None:
+            return None
+        end = destination
+        with self._lock:
+            if end not in self.nodes:
+                return None
+        path = self.route(start, end)
+        if path is None:
+            return None
+        total = 0.0
+        for u, v in zip(path[:-1], path[1:]):
+            w = self.edge_weight(u, v)
+            if w is not None:
+                total += w
+        return {
+            "start": start,
+            "end": end,
+            "path": path,
+            "distance_m": round(total, 2),
+            "geojson": self.to_geojson(path),
+        }
     def to_geojson(self, path: Optional[List[str]]) -> dict:
         if not path:
             return {"type": "FeatureCollection", "features": []}
