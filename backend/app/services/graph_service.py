@@ -187,6 +187,34 @@ class DynamicGraph:
 # SINGLETON
 graph = DynamicGraph()
 
+_graph_lock = threading.RLock()
+_graph_hydrated = False
+
+
+def get_graph() -> DynamicGraph:
+    """Return the singleton graph, hydrating it lazily on first access.
+
+    Hydration happens at most once and is guarded by a lock so concurrent
+    first-requests do not double-load. Failures fall back to an empty graph
+    rather than crashing the request (or the serverless cold start).
+    """
+    global _graph_hydrated
+    if _graph_hydrated:
+        return graph
+    with _graph_lock:
+        if _graph_hydrated:
+            return graph
+        try:
+            hydrate()
+        except Exception as exc:  # pragma: no cover - defensive
+            print(f"Graph hydration deferred: {exc}")
+        _graph_hydrated = True
+    return graph
+
+
+def hydrate_if_needed() -> DynamicGraph:
+    return get_graph()
+
 
 def _rows_from_postgres(pg_dsn: str):
     """Fetch nodes/edges from Postgres. Returns (nodes, edges) or None on failure."""
@@ -243,7 +271,7 @@ def hydrate(pg_dsn: Optional[str] = None) -> DynamicGraph:
             nodes, edges = loaded_rows
             loaded = len(nodes) > 0
     except Exception as exc:  # Postgres unavailable -> fall back to CSV
-        print(f"⚠️  Postgres graph load failed ({exc}); falling back to CSV graph")
+        print(f"Postgres graph load failed ({exc}); falling back to CSV graph")
 
     if not loaded:
         # Build from the existing CSV-backed access-controlled graph.
@@ -270,11 +298,11 @@ def hydrate(pg_dsn: Optional[str] = None) -> DynamicGraph:
                 "weight_modifier": 1.0,
                 "current_weight": w,
             }
-        print("📦 Graph hydrated from campus CSV (fallback)")
+        print("Graph hydrated from campus CSV (fallback)")
 
     graph.load(nodes, edges)
     print(
-        f"✅ Dynamic graph hydrated: {graph.node_count()} nodes, "
+        f"Dynamic graph hydrated: {graph.node_count()} nodes, "
         f"{graph.edge_count()} edges"
     )
     return graph

@@ -4,7 +4,7 @@ from typing import Any, Optional
 import asyncio
 
 from app.services import cache_service
-from app.services.graph_service import graph
+from app.services.graph_service import graph, get_graph
 
 router = APIRouter(prefix="/api/v1/cache", tags=["Cache"])
 
@@ -24,6 +24,7 @@ async def get_cached_route(
     mode: str = Query("walk"),
 ):
     """Multi-tier cache read-through: Redis -> PostGIS -> compute -> store."""
+    graph = get_graph()
     hit = await cache_service.get_cached_route(
         mode, start_lat, start_lon, end_lat, end_lon
     )

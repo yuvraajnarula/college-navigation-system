@@ -28,12 +28,8 @@ app.add_middleware(
 # ---------------- STARTUP ----------------
 @app.on_event("startup")
 async def startup():
-    # Hydrate the dynamic in-memory graph (Postgres -> CSV fallback).
-    from app.services.graph_service import hydrate
-    try:
-        hydrate()
-    except Exception as exc:  # pragma: no cover - startup resilience
-        print(f"⚠️  Graph hydration deferred: {exc}")
+    # Graph hydration is lazy: it happens on first request via get_graph()
+    # so a cold start never blocks on CSV parsing / network I/O.
     print("Backend ready.")
 
 

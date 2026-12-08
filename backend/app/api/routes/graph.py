@@ -2,8 +2,8 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from typing import List, Optional
 
-from app.services.graph_service import graph, hydrate, update_edge_weight, haversine
-from app.api.graph import resolve_location_name
+from app.services.graph_service import graph, hydrate, update_edge_weight, haversine, get_graph
+from app.api.routes.path import resolve_location_name
 
 router = APIRouter(prefix="/api/v1/graph", tags=["Graph"])
 
@@ -38,6 +38,7 @@ class RouteRequest(BaseModel):
 
 @router.get("/nodes", response_model=List[NodeSummary])
 def list_nodes():
+    graph = get_graph()
     with graph._lock:
         nodes = [
             NodeSummary(
@@ -55,6 +56,7 @@ def list_nodes():
 
 @router.get("/edges", response_model=List[EdgeSummary])
 def list_edges():
+    graph = get_graph()
     with graph._lock:
         edges = [
             EdgeSummary(
@@ -78,6 +80,7 @@ def update_edge(request: EdgeUpdateRequest):
     subsequent routing requests will detour around it (or return
     "Route Not Found" if the endpoint is trapped).
     """
+    graph = get_graph()
     ok = update_edge_weight(request.edge_id, request.weight_modifier)
     if not ok:
         raise HTTPException(status_code=404, detail=f"Edge '{request.edge_id}' not found")
@@ -90,6 +93,7 @@ def update_edge(request: EdgeUpdateRequest):
 
 @router.get("/stats")
 def graph_stats():
+    graph = get_graph()
     return {
         "nodes": graph.node_count(),
         "edges": graph.edge_count(),
@@ -101,6 +105,7 @@ def graph_stats():
 def find_graph_route(request: RouteRequest):
     """Compute an A* route between two named campus locations and return it
     as a GeoJSON Polyline."""
+    graph = get_graph()
     resolved_start = resolve_location_name(request.start, graph.nodes)
     resolved_end = resolve_location_name(request.end, graph.nodes)
     if resolved_start is None:

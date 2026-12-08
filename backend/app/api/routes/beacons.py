@@ -1,8 +1,6 @@
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 from typing import List, Optional
-import psycopg2
-from psycopg2.extras import RealDictCursor
 
 from app.core.config import settings
 
@@ -32,12 +30,16 @@ class BeaconResponse(BaseModel):
 
 
 def _conn():
-    return psycopg2.connect(settings.pg_dsn)
+    import psycopg2  # type: ignore
+    from psycopg2.extras import RealDictCursor
+
+    conn = psycopg2.connect(settings.pg_dsn)
+    return conn, RealDictCursor
 
 
 @router.get("", response_model=List[BeaconResponse])
 def list_beacons():
-    conn = _conn()
+    conn, RealDictCursor = _conn()
     try:
         cur = conn.cursor(cursor_factory=RealDictCursor)
         cur.execute(
@@ -54,7 +56,7 @@ def list_beacons():
 
 @router.post("", response_model=BeaconResponse, status_code=201)
 def create_beacon(beacon: BeaconEntry):
-    conn = _conn()
+    conn, RealDictCursor = _conn()
     try:
         cur = conn.cursor(cursor_factory=RealDictCursor)
         cur.execute(
@@ -85,7 +87,7 @@ def nearby_beacons(
     radius_meters: float = Query(50.0, description="Search radius in meters"),
 ):
     """Return beacons whose POI node lies within radius_meters of (lat, lon)."""
-    conn = _conn()
+    conn, RealDictCursor = _conn()
     try:
         cur = conn.cursor(cursor_factory=RealDictCursor)
         cur.execute(
@@ -113,7 +115,7 @@ def nearby_beacons(
 
 @router.delete("/{beacon_id}", status_code=204)
 def delete_beacon(beacon_id: str):
-    conn = _conn()
+    conn, RealDictCursor = _conn()
     try:
         cur = conn.cursor()
         cur.execute("DELETE FROM beacon_registry WHERE id = %s", (beacon_id,))
